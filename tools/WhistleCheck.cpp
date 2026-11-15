@@ -94,10 +94,13 @@ static bool rawCrossings = false;  // raw=1: transition and glide time the unfil
 static float strouhal = 0.02f, jetQ = 0.7f, convection = 0.6f;
 static bool windowLossArg = true;  // windowloss=0: the window as a lossless air mass (as before 2026-11-06)
 
-// Test switches given on the command line (q=, windowloss=), for every model a check makes.
+// Test switches given on the command line (q=, windowloss=, allnoise=), for every model a check makes.
+static float edgeNoiseArg = 1.0f, wobbleArg = 1.0f;  // allnoise=e,w: scale the breath noise's two paths (edge, jet wobble)
 static void applyTestArgs (WhistleModel& model)
 {
     model.testWindowLoss = windowLossArg;
+    model.testEdgeNoise = edgeNoiseArg;
+    model.testJetWobble = wobbleArg;
     model.jetQ = jetQ;
 }
 
@@ -245,6 +248,11 @@ static void windwayArgs (int argc, char* argv[], int from, Geometry& g)
         if (arg.startsWith ("wallloss=")) g.wallLoss = value;  // The bore's wall losses (1 = smooth)
         if (arg.startsWith ("vortex=")) vortexArg = (float) value;
         if (arg.startsWith ("windowloss=")) windowLossArg = value > 0.5;
+        if (arg.startsWith ("allnoise="))
+        {
+            edgeNoiseArg = arg.fromFirstOccurrenceOf ("=", false, false).upToFirstOccurrenceOf (",", false, false).getFloatValue();
+            wobbleArg = arg.fromFirstOccurrenceOf (",", false, false).getFloatValue();
+        }
         if (arg.startsWith ("q=")) jetQ = (float) value;
         if (arg.startsWith ("raw=")) rawCrossings = value > 0.5;
         // The fipple's size (mm); the instrument is retuned afterwards where it matters (analyse).
@@ -3576,7 +3584,7 @@ int main (int argc, char* argv[])
         return 0;
     }
 
-    if (mode == "ranges")  // ranges [preset] [notes=D5,-oxxxxx-,...] [rate=<%/s>] [trace] [voicing options]: each note's start, break and pitch span at a player's swell
+    if (mode == "ranges")  // ranges [preset] [notes=D5,-oxxxxx-,...] [rate=<%/s>] [trace] [wav=<prefix>] [voicing options]: each note's start, break and pitch span at a player's swell
     {
         // A player's swell, not breath's fast sweep: the pressure rises 15 % a second (the real swells:
         // Real-examples/Golden-pressure-1-swells-*, D5 150 -> 300 Pa in ~5 s), as rising ramps faster than a few
@@ -3619,6 +3627,7 @@ int main (int argc, char* argv[])
                 return hi * std::pow (lo / hi, std::min (1.0, (t - sweep) / sweep));
             };
             const auto out = playGesture (g, voicing, open, pressureAt, 2.0 * sweep, rate);
+            saveWavArg (argc, argv, name, out, rate);
             // The register every 10 ms (0 = none clear), and the pitch against the played resonance.
             struct Frame { double p; int reg; double cents; bool rising; };
             std::vector<Frame> frames;

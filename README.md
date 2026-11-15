@@ -315,7 +315,7 @@ The scientific sources the model, its checks and the reverb are built on, with w
 **Registers and thresholds**
 
 - R. Auvray, B. Fabre, P.-Y. Lagrée, "Regime change and oscillation thresholds in recorder-like instruments", *J. Acoust. Soc. Am.* 131(2), 1574–1585 (2012). In the standard model, regime changes are predicted well but the first register's onset is not.
-- S. Terrien, C. Vergez, B. Fabre, "Flute-like musical instruments: a toy model investigated through numerical continuation", *J. Sound Vib.* 332, 3833–3848 (2013), [arXiv:1207.7136](https://arxiv.org/abs/1207.7136). The low register exists up to any jet speed in the delay model, aeolian regimes (higher jet modes) at soft breath, and θ = U/(fW).
+- S. Terrien, C. Vergez, B. Fabre, "Flute-like musical instruments: a toy model investigated through numerical continuation", *J. Sound Vib.* 332, 3833–3848 (2013), [arXiv:1207.7136](https://arxiv.org/abs/1207.7136). The low register exists up to any jet speed in the delay model, aeolian regimes (higher jet modes) at soft breath, and θ = U/(fW). Also: whether registers overlap (hysteresis) depends on the ratio of the second resonance to the first; checked against the model's and the real Golden's ratios (`Model-limitations-brief.md` 11.2).
 - S. Terrien, R. Blandin, C. Vergez, B. Fabre, "Regime change thresholds in flute-like instruments: influence of the mouth pressure dynamics", *Acta Acustica united with Acustica* 101, 300–316 (2015), [arXiv:1403.7487](https://arxiv.org/abs/1403.7487). Faster pressure ramps widen the hysteresis between registers; convection at 0.4 U in their model. The pace of `WhistleCheck ranges` and `breath`.
 
 **Bore and tone holes**
