@@ -477,3 +477,49 @@ A recording through the breaks (`Golden-pressure-3-breaks-*`: low D, G and B blo
 - **Flattening the band-pass above its centre** (`jetFlatAbove` 1) gives that: on the measured breath the returns and the third register come out within ~5 %, the breaks a little early. This was tried on 2026-11-10 and left out for "octave breaks ~30 % lower" and soft-breath squeaks; against the measured breaks, lower was right, and the real whistle squeaks the octave at soft breath too (D6 at 85–130 Pa before D5 speaks).
 - Flat to the top it brightens the second octave (vented D6 H3 −16 dB, H5 −23, recorded −30 and −50), so it is rolled off from `jetFlatTop` × the centre; it also starts notes at a sigh, which `jetLowReynolds` (~1050) undoes. A search over these and the jet's other settings against three targets at once (tone in the swells, register changes on the measured breath, the note and pitch in a tune played with measured breath, `Golden-pressure-4-tune-Whalley-Range-*`) gave the preset "real pressure and breaks": total 11.1 against the band-pass jet's 13.4; tone 6.9 (6.1), registers 1.5 (4.1), the tune's notes in the right register 91 % (85 %), 7 c sharp (1 c).
 - Still open: returns ~25 % high; tone a little worse than the band-pass voicing's; the tune's remaining misses are brief dropouts on A6/B6 and C natural (cross-fingered) playing C#.
+
+## 12. Attacks, and where the model's low note gives up (2026-11-24)
+
+New clean recordings of the Golden high D (RODE, 24-bit, not clipped; the older RODE takes were clipped or processed and were removed to be recorded again): `Golden-pressure-5-sweeps-and-scale-*`, `Golden-pressure-6-scale-3-notes-each-*` (each note three times, the breath rising each time: a scale at three breaths) and `Golden-pressure-7-attacks-*` (untongued, then tongued attacks, low D to B in both octaves). The model is now judged against the player's favourite instruments, not the "real pressure" presets: for the Golden, the saved instrument **My Goldie 2** (the measured geometry, the voicing of section 10, plain band-pass jet), blown with the recorded breath × 2.4, where it plays the recorded notes 99 % of the time.
+
+### 12.1 What the real attacks do
+
+- **Sharp attacks, first octave:** the sound rises in ~22 ms (10–90 %), overshoots its steady level by +4.5 dB (up to +11 on the hardest, where the breath peaks at ~2× its steady level) and has a noisy start (−11 dB between the harmonics in the first 30 ms). In 14 of 19 the octave sounds first, on top for ~54 ms (median), while the **fundamental grows beneath it at ~0.6 dB/ms** and takes over without a gap (`tools/partials.py`: Morlet wavelet per partial).
+- **Second octave:** speaks in ~20 ms, clean.
+- **Soft (untongued) attacks:** the sound starts ~46 ms after the breath, at ~160 Pa.
+
+### 12.2 What the model does, and why
+
+- **My Goldie 2:** attacks rise in 111 ms (first octave) and 64 ms (second); octave blips are rare and the fundamental grows slowly (0.4 dB/ms). Slow, but the player finds it more real than the faster attempts below.
+- **Why it can't blip and then hand over:** blown from silence at a steady pressure (`WhistleCheck step`), My Goldie 2's D5 fundamental grows at 600–800 Pa (model), but **not at all from ~1000 Pa** (≈420 Pa of real breath), where the octave wins. A tongued attack's breath peak (~500 Pa real) is above that, so only the octave can start, and the fundamental waits until the breath falls back.
+- **It is not register competition:** logging the jet (`step ... swing=1`), during the octave blip it swings only 0.35–0.8 half-widths and keeps 85–94 % of its small-signal response. The limit is the jet's linear response at high speed (the phase over the window and the band-pass rolling off below its centre), not saturation.
+
+### 12.3 Tried and left out
+
+| Experiment | Result | Why it was left out |
+|---|---|---|
+| Lagging limiter: the jet's gain scaled by a fast/slow envelope ratio | Attacks as fast as recorded, offline | Played: unplayable (unstable tone, piano-like attack); a control trick, not a physical process. Recorded in section 6 |
+| Jet gain 1.5 with vortex loss 0.96 (Verge's value) on My Goldie 2 | Attacks ~2× faster, steady tone and stability no worse | Played: "more attack, but not a proper whistle attack": the octave blip, when it comes, holds 100–170 ms over a stuck fundamental. Saved for the player as a TEST instrument, not as a preset |
+| Dispersion alone (phase speed rising with frequency, 0.45 → 0.69 U by Rayleigh's equation, at unchanged gain) | — | Not causal: the response needs ~1 % of its energy before time zero; all-passes and causal taps can't follow the curve. By Kramers–Kronig, dispersion comes with frequency-dependent growth, i.e. the full theory jet (`jetModel` 1). Stashed in git ("jetDispersion attempt") |
+
+### 12.4 Checks added
+
+- `tools/stability.py`: pitch and level wobble of held notes on a live, recorded breath. It catches what steady checks miss (it flags the lagging limiter).
+- `tools/attack_compare.py`, `attack_summary.py`, `partials.py`: recorded attacks against models on the same breath.
+- `WhistleCheck`:
+  - `step` (a note from silence with an attack-shaped breath; `swing=1` logs the jet);
+  - `instrument=<file.whistle>` (saved instruments) in `swell`, `transition`, `glide`, `breath`;
+  - `mapped=1` (the app's breath response) and `breathx=` in `swell`;
+  - `breath=0` (each WARBL frame, as the app gets them).
+- Fixed: `vortex=` was applied twice in `swell ... follow=`, `breath` and `ranges` (×16 for `vortex=4`), so older sweeps there that set `vortex=` are suspect.
+
+### 12.5 Next steps
+
+1. **Re-record "through the breaks"** cleanly (the clipped/processed take was removed): low D, G and B blown up through the octave break and back, with the breath measured. It decides where the real D5 stops at the top in real breath. My Goldie 2 at 2.4× breaks at ~450 Pa real, the old take said 505–657. If the real D5 holds higher, the model's low register ends too early, and that is the thing to fix.
+2. **Then fit the theory jet (`jetModel` 1) on My Goldie 2:** it is the physically consistent form of the dispersion idea (phase speed and growth together, from the windway's profile). Untuned it does not play D5, so fit it against everything at once: the breaks, the notes on recorded breath, the attacks (`attack_compare.py`, `partials.py`: the fundamental must grow under a ~2× breath peak, the octave blip ≤ ~80 ms) and stability (`stability.py`).
+3. Also open: the overshoot of hard attacks (+4.5 dB real, ~+1 dB in every variant), the brightness that falls with breath in the model and rises in the real first octave (README, 2026-11-24), and breath noise 5–9 dB too quiet.
+4. **Rules for every candidate:**
+   - only physical processes;
+   - general: geometry and dimensionless numbers, checked on the other whistles unchanged;
+   - check offline with the recorded breath (stability and attacks) before the player tries it;
+   - hand it over as a TEST instrument file, never overwriting the player's own.
