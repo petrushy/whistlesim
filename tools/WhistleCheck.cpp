@@ -105,14 +105,16 @@ static void applyTestArgs (WhistleModel& model)
 }
 
 static std::vector<float> playGesture (const Geometry& g, const Voicing& v, const Openness& open,
-                                       const std::function<double (double)>& pressureAt, double seconds, double rate)
+                                       const std::function<double (double)>& pressureAt, double seconds, double rate,
+                                       std::vector<float>* jetLog = nullptr)
 {
     WhistleModel model;
     applyTestArgs (model);
+    model.jetLog = jetLog;  // Per internal sample: deflection off the edge (half-widths), jet flow, jet drive, vortex drop
     model.setGeometry (g);
     model.prepare (rate);
     model.setVoicing (v);
-    model.vortexLoss = v.vortexLoss * vortexArg;  // vortex= scales the preset's, as in the other checks
+    model.vortexLoss = v.vortexLoss;  // As given: each mode scales it by vortex= once, when it sets up its voicing
     auto controls = controlsFor (open);
     std::vector<float> out ((size_t) (seconds * rate), 0.0f);
     const int block = (int) (rate * 0.002);
@@ -876,6 +878,7 @@ int main (int argc, char* argv[])
         auto render = [&] (float noise, float chiffAmount, double rise, double seconds)
         {
             auto v = presetVoicing (index);
+            v.vortexLoss *= vortexArg;
             v.breathNoise = noise;
             v.attackChiff = chiffAmount;
             return playGesture (g, v, open, [=] (double t) { return pressure * std::min (1.0, t / rise); }, seconds, rate);
@@ -911,6 +914,7 @@ int main (int argc, char* argv[])
         for (float chiffAmount : { 0.0f, 3.0f, 6.0f })
         {
             auto v = presetVoicing (index);
+            v.vortexLoss *= vortexArg;
             v.attackChiff = chiffAmount;
             std::vector<float> phrase;
             for (const char* pattern : { "xxxxxx", "xxxooo", "xxoooo", "xxxxoo" })
@@ -967,6 +971,7 @@ int main (int argc, char* argv[])
         auto voicing = presetVoicing (index);
         windwayArgs (argc, argv, 3, g);
         jetVoicingArgs (argc, argv, 3, voicing);
+        voicing.vortexLoss *= vortexArg;
         for (int i = 3; i < argc; ++i)
             if (juce::String (argv[i]).startsWith ("wallloss="))
                 g.wallLoss = juce::String (argv[i]).fromFirstOccurrenceOf ("=", false, false).getDoubleValue();
@@ -3790,6 +3795,7 @@ int main (int argc, char* argv[])
         auto voicing = presetVoicing (index);
         windwayNoiseArg (argc, argv, voicing);
         jetVoicingArgs (argc, argv, 3, voicing);
+        voicing.vortexLoss *= vortexArg;
         voicing.windwayMass = windwayMass;
         voicing.windwayFriction = windwayFriction;
         double pressure = 700.0;
@@ -3930,6 +3936,79 @@ int main (int argc, char* argv[])
             }
             std::printf ("\n");
         }
+        return 0;
+    }
+
+    if (mode == "step")  // step <preset> note=<low-register note> p=<Pa> [peak=<x>] [peakms=<ms>] [rise=<ms>] [seconds=<s>] [instrument=] [voicing options] wav=<prefix>
+    {
+        // A note blown from silence with a breath shaped like an attack: up to peak x p in rise ms, held for peakms,
+        // then easing to p (30 ms), as a tongued attack's breath does (Real-examples/Golden-pressure-7-attacks-*:
+        // peaks of 1-2.3 x). peak=1 is a plain step. The sound is saved for tools/partials.py-style analysis.
+        const auto index = (size_t) presetArg (argv[2]);
+        auto g = presets()[index];
+        instrumentGeometryArg (argc, argv, 3, g);
+        windwayArgs (argc, argv, 3, g);
+        auto voicing = presetVoicing (index);
+        instrumentVoicingArg (argc, argv, 3, voicing);
+        jetVoicingArgs (argc, argv, 3, voicing);
+        voicing.vortexLoss *= vortexArg;
+        juce::String noteText = "D5";
+        double pressure = 600.0, peak = 1.0, peakMs = 40.0, riseMs = 2.0, seconds = 0.6;
+        for (int i = 3; i < argc; ++i)
+        {
+            const juce::String arg (argv[i]);
+            const auto value = arg.fromFirstOccurrenceOf ("=", false, false);
+            if (arg.startsWith ("note=")) noteText = value;
+            if (arg.startsWith ("p=")) pressure = value.getDoubleValue();
+            if (arg.startsWith ("peak=")) peak = value.getDoubleValue();
+            if (arg.startsWith ("peakms=")) peakMs = value.getDoubleValue();
+            if (arg.startsWith ("rise=")) riseMs = value.getDoubleValue();
+            if (arg.startsWith ("seconds=")) seconds = value.getDoubleValue();
+        }
+        const double lowest = lowestNote (g);
+        const ChartFingering* chartNote = nullptr;
+        for (const auto& c : chartFor (g.chart))
+        {
+            const auto res = resonances (g, c.openness (g), lowest * 0.6, 8000.0);
+            if (c.reg == 1 && ! res.empty() && juce::String (noteName (res[0])) == noteText) { chartNote = &c; break; }
+        }
+        if (chartNote == nullptr) { std::printf ("step: no low-register chart note %s\n", noteText.toRawUTF8()); return 1; }
+        const double rise = riseMs * 0.001, hold = peakMs * 0.001;
+        auto pressureAt = [=] (double t)
+        {
+            if (t < rise) return pressure * peak * t / rise;
+            if (t < rise + hold) return pressure * peak;
+            return pressure + pressure * (peak - 1.0) * std::exp (-(t - rise - hold) / 0.03);
+        };
+        constexpr double rate = 48000.0;
+        // swing=1: the jet at the edge every 10 ms: its largest swing off the edge (half-widths), and the mean of
+        // sech^2 of it, the share of its small-signal response left (1 = not saturated): what a weaker register
+        // riding on a strong one gets of the jet's amplification.
+        bool logSwing = false;
+        for (int i = 3; i < argc; ++i)
+            if (juce::String (argv[i]) == "swing=1") logSwing = true;
+        std::vector<float> log;
+        const auto out = playGesture (g, voicing, chartNote->openness (g), pressureAt, seconds, rate, logSwing ? &log : nullptr);
+        std::printf ("%s: %s at %.0f Pa, peak %.2f x for %.0f ms, rise %.0f ms\n", g.name.c_str(), noteText.toRawUTF8(), pressure, peak, peakMs, riseMs);
+        if (logSwing && ! log.empty())
+        {
+            const double perSecond = (double) (log.size() / 4) / seconds;
+            const auto window = (size_t) (0.01 * perSecond);
+            std::printf ("  ms    breath   swing  response\n");
+            for (size_t start = 0; start + window <= log.size() / 4; start += window)
+            {
+                double largest = 0.0, response = 0.0;
+                for (size_t i = start; i < start + window; ++i)
+                {
+                    const double x = log[i * 4];
+                    largest = std::max (largest, std::abs (x));
+                    response += 1.0 / (std::cosh (x) * std::cosh (x));
+                }
+                const double t = (double) start / perSecond;
+                std::printf ("  %4.0f  %6.0f  %6.2f  %6.2f\n", t * 1000.0, pressureAt (t), largest, response / (double) window);
+            }
+        }
+        saveWavArg (argc, argv, "step", out, rate);
         return 0;
     }
 
