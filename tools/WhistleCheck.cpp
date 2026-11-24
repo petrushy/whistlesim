@@ -199,6 +199,31 @@ static void windwayNoiseArg (int argc, char* argv[], Voicing& v)
             v.breathNoise = juce::String (argv[i]).fromFirstOccurrenceOf ("=", false, false).getFloatValue();
 }
 
+// instrument=<file.whistle>: a saved instrument (as Export writes it) in place of the built-in preset: its geometry
+// (instrumentGeometryArg, before the geometry options) and its voicing (instrumentVoicingArg, before the voicing
+// options), so the options still apply on top.
+static std::optional<Instrument> instrumentFileArg (int argc, char* argv[], int from)
+{
+    for (int i = from; i < argc; ++i)
+        if (juce::String (argv[i]).startsWith ("instrument="))
+        {
+            const juce::File file = juce::File::getCurrentWorkingDirectory().getChildFile (juce::String (argv[i]).fromFirstOccurrenceOf ("=", false, false));
+            std::string error;
+            auto parsed = fromJson (file.loadFileAsString().toStdString(), error);
+            if (! parsed) { std::printf ("instrument: %s\n", error.c_str()); std::exit (1); }
+            return parsed;
+        }
+    return std::nullopt;
+}
+static void instrumentGeometryArg (int argc, char* argv[], int from, Geometry& g)
+{
+    if (const auto i = instrumentFileArg (argc, argv, from)) g = i->geometry;
+}
+static void instrumentVoicingArg (int argc, char* argv[], int from, Voicing& v)
+{
+    if (const auto i = instrumentFileArg (argc, argv, from)) v = i->voicing;
+}
+
 // The jet's voicing: st=<Strouhal> conv=<convection> noise=<0-1> gain=<jet gain> slow=<slow-jet growth> stages=<1-2>.
 static void jetVoicingArgs (int argc, char* argv[], int from, Voicing& v)
 {
@@ -622,8 +647,10 @@ int main (int argc, char* argv[])
     {
         const auto index = (size_t) (argc > 2 ? presetArg (argv[2]) : 0);
         auto g = presets()[index];
+        instrumentGeometryArg (argc, argv, 3, g);
         windwayArgs (argc, argv, 3, g);
         auto voicing = presetVoicing (index);
+        instrumentVoicingArg (argc, argv, 3, voicing);
         jetVoicingArgs (argc, argv, 3, voicing);
         voicing.breathNoise = 0.0f;
         voicing.vortexLoss *= vortexArg;
@@ -989,6 +1016,8 @@ int main (int argc, char* argv[])
         const auto index = (size_t) presetArg (argv[3]);
         auto g = presets()[index];
         auto voicing = presetVoicing (index);
+        instrumentGeometryArg (argc, argv, 4, g);
+        instrumentVoicingArg (argc, argv, 4, voicing);
         windwayArgs (argc, argv, 4, g);
         jetVoicingArgs (argc, argv, 4, voicing);
         voicing.vortexLoss *= vortexArg;
@@ -1199,6 +1228,26 @@ int main (int argc, char* argv[])
         // pressure=<WhistleSim recording .csv>: the mouth pressure WARBL measured while the recording was made (WARBL's
         // mouthpiece in the mouth beside the whistle's, its vent taped). It is lined up with the sound by its envelope.
         std::vector<double> pressureMs, pressurePa;  // WARBL's clock (ms) and mouth pressure (Pa)
+        // mapped=1: the model gets the measured breath through the app's breath response (the recording's sensor
+        // settings, then the instrument's breath scale and curve), as when playing it; otherwise the mouth pressure
+        // itself (the "real pressure" presets, made for that).
+        response::Breath sensorBreath;
+        // breathx=<factor>: the breath the model gets, times this (a player blows a model harder or softer than the
+        // real whistle, by ear; one factor for the whole recording).
+        bool mapBreath = false;
+        double breathFactor = 1.0;
+        for (int k = 4; k < argc; ++k)
+        {
+            if (juce::String (argv[k]) == "mapped=1") mapBreath = true;
+            if (juce::String (argv[k]).startsWith ("breathx=")) breathFactor = juce::String (argv[k]).fromFirstOccurrenceOf ("=", false, false).getDoubleValue();
+        }
+        auto modelPressure = [&] (double measured)
+        {
+            if (! std::isfinite (measured)) return 0.0;
+            const double p = std::max (0.0, measured) * breathFactor;
+            if (! mapBreath) return p;
+            return (double) response::instrumentBreath (sensorBreath.map ((float) p), sensorBreath.outputMax, voicing.breathScale, voicing.breathCurve);
+        };
         double mapA = 0.0, mapB = 1.0;              // WARBL ms = mapA + mapB * (recording s * 1000)
         for (int k = 4; k < argc; ++k)
             if (juce::String (argv[k]).startsWith ("pressure="))
@@ -1208,6 +1257,14 @@ int main (int argc, char* argv[])
                 csvFile.readLines (lines);
                 double pascalPerCount = 0.415148;
                 std::vector<int> counts;
+                for (const auto& line : lines)
+                    if (line.startsWith ("# sensors "))
+                    {
+                        const auto o = juce::JSON::parse (line.fromFirstOccurrenceOf ("# sensors ", false, false));
+                        auto get = [&] (const char* key, float& to) { if (o.hasProperty (key)) to = (float) (double) o[key]; };
+                        get ("breathInputMin_Pa", sensorBreath.inputMin); get ("breathInputMax_Pa", sensorBreath.inputMax);
+                        get ("breathCurve", sensorBreath.curve); get ("breathOutputMax_Pa", sensorBreath.outputMax);
+                    }
                 int timeColumn = -1, pressureColumn = -1;
                 for (const auto& line : lines)
                 {
@@ -1334,11 +1391,7 @@ int main (int argc, char* argv[])
                     const auto open = chartNote->openness (g);
                     const auto res = resonances (g, open, lowest * 0.6, 8000.0);
                     constexpr double rate = 48000.0;
-                    auto pressureAt = [&] (double t)
-                    {
-                        const double p = pressureAtSeconds (from + t);
-                        return std::isfinite (p) ? std::max (0.0, p) : 0.0;
-                    };
+                    auto pressureAt = [&] (double t) { return modelPressure (pressureAtSeconds (from + t)); };
                     const auto modelOut = playGesture (g, voicing, open, pressureAt, to - from, rate);
                     for (size_t i = 0, at = (size_t) (from * rate); i < modelOut.size() && at + i < timeline.size(); ++i)
                         timeline[at + i] = modelOut[i];
@@ -1463,8 +1516,7 @@ int main (int argc, char* argv[])
                     const double t = start / rate;
                     const auto frame = (size_t) std::clamp ((t + lead - 0.12) / hop, 0.0, (double) fingering.size() - 1.0);
                     auto controls = controlsFor (notes[(size_t) fingering[frame]].second);
-                    const double p = pressureAtSeconds (t);
-                    controls.mouthPressure = (float) (std::isfinite (p) ? std::max (0.0, p) : 0.0);
+                    controls.mouthPressure = (float) modelPressure (pressureAtSeconds (t));
                     model.setControls (controls);
                     model.render (out.data() + start, std::min (block, (int) out.size() - start));
                 }
@@ -2502,8 +2554,10 @@ int main (int argc, char* argv[])
     {
         const auto index = (size_t) (argc > 2 ? presetArg (argv[2]) : 0);
         auto g = presets()[index];
+        instrumentGeometryArg (argc, argv, 3, g);
         windwayArgs (argc, argv, 3, g);
         auto voicing = presetVoicing (index);
+        instrumentVoicingArg (argc, argv, 3, voicing);
         windwayNoiseArg (argc, argv, voicing);
         jetVoicingArgs (argc, argv, 3, voicing);
         double pressure = 600.0, rampMs = 10.0;
@@ -3489,8 +3543,10 @@ int main (int argc, char* argv[])
     {
         const auto index = (size_t) (argc > 2 ? presetArg (argv[2]) : 0);
         auto g = presets()[index];
+        instrumentGeometryArg (argc, argv, 3, g);
         windwayArgs (argc, argv, 3, g);
         auto voicing = presetVoicing (index);
+        instrumentVoicingArg (argc, argv, 3, voicing);
         windwayNoiseArg (argc, argv, voicing);
         voicing.windwayMass = windwayMass;
         voicing.windwayFriction = windwayFriction;
