@@ -325,6 +325,7 @@ The low D geometry (22 mm bore, 1.0 mm windway, 13 × 5.2 mm window) is also fro
 | Two band-pass stages on the high whistles | — | Silent gaps between registers; more register jumps (6–7 of 14 at 400 Pa, against 1) |
 | Physical finger-gap damping (1.0) | Realistic leakage | Felt sluggish to play; off by default |
 | U^2.5 edge noise | 2nd octave 4–5 dB noisier than recorded | Replaced by ρU² |
+| A lagging limiter (2026-11-24): the jet's amplification scaled by the ratio of the window sound's envelope over 2 periods to its envelope over 25–80 | Offline, attacks as quick as recorded (rise 18 ms against 22), 5 of 24 first-octave attacks starting in the octave, the second octave speaking at once; steady checks unchanged | Played: unplayable. An unstable tone and a piano-like attack: a live breath always fluctuates, and the envelope ratio amplified every fluctuation, which the steady checks (`transition`, `glide`, `breath`) can't see. A control trick, not a physical process |
 
 ## 7. Suggested directions, roughly in order of expected value
 

@@ -280,6 +280,8 @@ Findings (2026-11-24, attacks on the Golden high D, low D up to B in both octave
 - **Second octave (13, all sharp):** the real notes speak straight away (rise 20 ms, settled in 5 ms, overshoot +1.5 dB, one brief start in the register above). The model takes 68–82 ms and starts in the low register on 4–6 of them; with "real pressure and breaks" D6, E6 and B6 are still in the low register 0.3–0.6 s after the attack, with "real pressure" 7 of 13.
 - **Retries:** F#6 came out as F#5 twice before it spoke, and G6 once as G5. D5 took several short tries at the start. One hard F#6 started for 85 ms on C#7.
 
+Tried and left out (2026-11-24): a lagging limiter, the jet's amplification raised while the window sound's envelope over 2 periods led its envelope over 25–80. Offline it matched the recorded attack speeds and the second octave's clean starts, with steady notes unchanged; played, it was unplayable (an unstable tone, a piano-like attack: it amplified every fluctuation of a live breath). Changes to the model have to be physical processes, and they have to be checked with a live, fluctuating breath, not only steady or smoothly swept ones.
+
 ## Recording a session
 
 **Record** on the Monitor tab (or `--record` on the command line) saves what you play into `~/Downloads/WhistleSim recordings/`: the sound as you hear it (stereo WAV) and every sensor frame (CSV: device and arrival time, sequence number, the nine raw hole readings, raw pressure, flags), with the instrument, the Sensors settings and WARBL's calibration in the CSV's header. That is enough to replay a performance through the model offline and find out what made a glitch. Press it again to stop; the files are named by date and time.
