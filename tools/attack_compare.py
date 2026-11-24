@@ -1,72 +1,157 @@
-"""attack_compare.py <rec.wav> <warbl.csv> <whistlecheck> <out_prefix> <preset>[|<voicing args>]...
+"""Recorded attacks against model presets, played with the same breath.
 
-Finds the recorded attacks, renders each preset over the same spans with the measured breath (follow=,
-breath=0), and prints recording and model attack measures side by side."""
-import sys, os, subprocess, pickle
+Usage: attack_compare.py <recording.wav> <warbl.csv> <WhistleCheck> <prefix> <preset>[|<options>]...
+
+Finds the recording's attacks (attacks.py), then plays each preset over the same stretches of the
+recording with the measured breath, frame by frame as the app gets it (WhistleCheck swell
+follow= breath=0), fingered as the recorded note. Both are measured the same way, and the
+results are saved as <prefix>.pkl for attack_summary.py and partials.py.
+
+A preset can carry WhistleCheck options after a "|", e.g.
+"Golden (measured), holes|instrument=My.whistle breathx=2.4 gain=1.5".
+Needs numpy and scipy.
+"""
+
+import os
+import pickle
+import subprocess
+import sys
+
 import numpy as np
+
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import attacks as A
+import attacks  # noqa: E402
 
-rec, csv, wc, prefix = sys.argv[1:5]
-presets = sys.argv[5:]
-rate, x = A.load_wav(rec)
-pt, pp = A.load_csv(csv)
-a, b, s0, s1 = A.align(x, rate, pt, pp)
-def pfun(t):
-    ms = a + b * t * 1000
-    i = np.searchsorted(pt, ms); lo, hi = max(0, i - 1), min(len(pt) - 1, i)
-    return pp[lo] if abs(pt[lo] - ms) < abs(pt[hi] - ms) else pp[hi]
-ev, _, _ = A.find_events(x, rate)
-recs = []
-for t0, t1 in ev:
-    r = A.measure(x, rate, t0, t1, pfun); r['t'] = t0; r['len'] = t1 - t0
-    recs.append(r)
+LOWEST_SECOND_OCTAVE_MIDI = 86  # D6: from here up, a note is fingered as the one an octave below
 
-# Spans: from 0.3 s before the onset (not before the previous span's end) to 1.2 s after it.
-NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
-spans, prev = [], 0.0
-for r in recs:
-    m = int(round(69 + 12 * np.log2(r['f0'] / 440)))
-    if m >= 74 + 12: m -= 12  # second octave: the low register's fingering
-    low = f"{NOTES[m % 12]}{m // 12 - 1}"
-    fr = max(prev + 0.01, r['t'] - 0.3); to = r['t'] + min(r['len'], 1.2)
-    spans.append(f"{low}@{fr:.3f}-{to:.3f}"); prev = to
-    r['span'] = (fr, to); r['fingered'] = low
 
-results = {}
-for p in presets:
-    # "<preset>|<voicing args>": e.g. "real pressure and breaks|lag=10 laggain=1"
-    name, _, extra = p.partition('|')
-    tag = ''.join(ch for ch in p if ch.isalnum())[:40]
-    out = f"{prefix}-{tag}"
-    cmd = ['nice', '-n', '19', wc, 'swell', rec, name, f'pressure={csv}', 'breath=0', 'follow=' + ','.join(spans), f'wav={out}'] + extra.split()
-    log = subprocess.run(cmd, capture_output=True, text=True).stdout
-    open(out + '.log', 'w').write(log)
-    mrate, mx = A.load_wav(out + '-follow.wav')
-    ms = []
-    for r in recs:
-        fr, to = r['span']
-        seg = mx[int(fr * mrate): int(to * mrate)]
-        if len(seg) == 0 or np.abs(seg).max() < 1e-5: ms.append(None); continue
-        env = 20 * np.log10(A.envelope(seg, mrate, 0.002))
-        k = np.argmax(env > env.max() - 30)
-        mt0 = fr + max(0, k - 5) * 0.002
-        if to - mt0 < 0.3: ms.append(None); continue
-        m = A.measure(mx, mrate, mt0, to, pfun)
-        m['onset_vs_rec_ms'] = (mt0 + m['t10'] - (r['t'] + r['t10'])) * 1000
-        ms.append(m)
-    results[p] = ms
-pickle.dump((recs, results), open(prefix + '.pkl', 'wb'))
+def low_register_name(fundamental):
+    """The chart note to finger: second-octave notes use their low-register fingering."""
+    midi = round(69 + 12 * np.log2(fundamental / 440))
+    if midi >= LOWEST_SECOND_OCTAVE_MIDI:
+        midi -= 12
+    return f"{attacks.NOTE_NAMES[midi % 12]}{midi // 12 - 1}"
 
-def row(r, m=None):
-    def f(v, fmt): return format(v, fmt) if v is not None and np.isfinite(v) else ' ' * len(format(0, fmt))
-    s = (f"{r['note']:4} p{f(r.get('pa', np.nan), '5.0f')} br{f(r.get('breath_rise_ms', np.nan), '4.0f')} x{f(r.get('breath_peak', np.nan), '4.1f')} "
-         f"| rise{f(r['rise_ms'], '4.0f')} over{f(r['overshoot_db'], '+5.1f')} set{f(r['settle_ms'], '4.0f')} "
-         f"chirp{r['chirp']:4d}{r['chirp_to']:>4} chiff{f(r['chiff'], '6.1f')} early H2/H3 {f(r['h_early'][0], '+4.0f')}/{f(r['h_early'][1], '+4.0f')} steady {f(r['h_steady'][0], '+4.0f')}/{f(r['h_steady'][1], '+4.0f')}")
-    return s
-for p in presets:
-    print(f"\n=== {p}")
-    for r, m in zip(recs, results[p]):
-        print(f"{r['t']:7.2f} REC {row(r)}")
-        if m is None: print("        MOD (silent)")
-        else: print(f"        MOD {row(m).split('|',1)[1]}  Pa@sound {m.get('pa_at_sound', np.nan):5.0f} (rec {r.get('pa_at_sound', np.nan):5.0f})  onset {m['onset_vs_rec_ms']:+5.0f} ms")
+
+def find_recorded_attacks(samples, rate, pressure_at):
+    recorded = []
+    for start, end in attacks.find_events(samples, rate)[0]:
+        attack = attacks.measure(samples, rate, start, end, pressure_at)
+        attack["t"] = start
+        attack["len"] = end - start
+        recorded.append(attack)
+    return recorded
+
+
+def add_spans(recorded):
+    """Each attack's stretch to play: from 0.3 s before it (after the previous one) to 1.2 s
+    after it."""
+    spans = []
+    previous_end = 0.0
+    for attack in recorded:
+        span_start = max(previous_end + 0.01, attack["t"] - 0.3)
+        span_end = attack["t"] + min(attack["len"], 1.2)
+        attack["span"] = (span_start, span_end)
+        attack["fingered"] = low_register_name(attack["f0"])
+        spans.append(f"{attack['fingered']}@{span_start:.3f}-{span_end:.3f}")
+        previous_end = span_end
+    return spans
+
+
+def render_and_measure(preset, recording, csv, whistlecheck, prefix, spans, recorded, pressure_at):
+    """Play one preset over the spans and measure its attacks, in the recording's order."""
+    name, _, options = preset.partition("|")
+    tag = "".join(character for character in preset if character.isalnum())[:40]
+    output = f"{prefix}-{tag}"
+    command = [
+        "nice", "-n", "19", whistlecheck, "swell", recording, name, f"pressure={csv}",
+        "breath=0", "follow=" + ",".join(spans), f"wav={output}",
+    ] + options.split()  # fmt: skip
+    log = subprocess.run(command, capture_output=True, text=True).stdout
+    with open(output + ".log", "w") as file:
+        file.write(log)
+    model_rate, model = attacks.load_wav(output + "-follow.wav")
+
+    measured = []
+    for attack in recorded:
+        span_start, span_end = attack["span"]
+        part = model[int(span_start * model_rate) : int(span_end * model_rate)]
+        if len(part) == 0 or np.abs(part).max() < 1e-5:
+            measured.append(None)  # The model stayed silent
+            continue
+        level = 20 * np.log10(attacks.envelope(part, model_rate, 0.002))
+        first_loud = np.argmax(level > level.max() - 30)
+        model_start = span_start + max(0, first_loud - 5) * 0.002
+        if span_end - model_start < 0.3:
+            measured.append(None)
+            continue
+        result = attacks.measure(model, model_rate, model_start, span_end, pressure_at)
+        model_sound = model_start + result["t10"]
+        recorded_sound = attack["t"] + attack["t10"]
+        result["onset_vs_rec_ms"] = (model_sound - recorded_sound) * 1000
+        measured.append(result)
+    return measured
+
+
+def formatted(value, spec):
+    """value in the format, or blanks of the same width if it is missing."""
+    if value is None or not np.isfinite(value):
+        return " " * len(format(0, spec))
+    return format(value, spec)
+
+
+def describe(attack):
+    sound = (
+        f"rise {formatted(attack['rise_ms'], '4.0f')} ms, "
+        f"overshoot {formatted(attack['overshoot_db'], '+5.1f')} dB, "
+        f"settled {formatted(attack['settle_ms'], '4.0f')} ms, "
+        f"other register {attack['chirp']:4d} ms {attack['chirp_to']:>4}, "
+        f"chiff {formatted(attack['chiff'], '6.1f')} dB"
+    )
+    breath = (
+        f"breath {formatted(attack.get('pa', np.nan), '5.0f')} Pa, "
+        f"rise {formatted(attack.get('breath_rise_ms', np.nan), '4.0f')} ms, "
+        f"peak x{formatted(attack.get('breath_peak', np.nan), '4.1f')}"
+    )
+    return breath, sound
+
+
+def main():
+    if len(sys.argv) < 6:
+        print(__doc__)
+        return
+    recording, csv, whistlecheck, prefix = sys.argv[1:5]
+    presets = sys.argv[5:]
+    rate, samples = attacks.load_wav(recording)
+    pressure_ms, pressure_pa = attacks.load_csv(csv)
+    offset, slope, _, _ = attacks.align(samples, rate, pressure_ms, pressure_pa)
+    pressure_at = attacks.nearest_pressure(pressure_ms, pressure_pa, offset, slope)
+
+    recorded = find_recorded_attacks(samples, rate, pressure_at)
+    spans = add_spans(recorded)
+    results = {
+        preset: render_and_measure(
+            preset, recording, csv, whistlecheck, prefix, spans, recorded, pressure_at
+        )
+        for preset in presets
+    }
+    with open(prefix + ".pkl", "wb") as file:
+        pickle.dump((recorded, results), file)
+
+    for preset in presets:
+        print(f"\n=== {preset}")
+        for attack, model in zip(recorded, results[preset]):
+            breath, sound = describe(attack)
+            print(f"{attack['t']:7.2f} s {attack['note']:4} {breath}")
+            print(f"           recording: {sound}")
+            if model is None:
+                print("           model: silent")
+            else:
+                print(
+                    f"           model:     {describe(model)[1]}, "
+                    f"starts {model['onset_vs_rec_ms']:+5.0f} ms later"
+                )
+
+
+if __name__ == "__main__":
+    main()
