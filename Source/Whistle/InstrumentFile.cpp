@@ -183,6 +183,9 @@ json::Value toValue (const Instrument& instrument)
     set (voicing, "breathScale", v.breathScale);
     set (voicing, "breathCurve", v.breathCurve);
     set (voicing, "jetLowReynolds", v.jetLowReynolds);
+    set (voicing, "limiterLag", v.limiterLag);
+    set (voicing, "limiterLagGain", v.limiterLagGain);
+    set (voicing, "limiterLagLoss", v.limiterLagLoss);
     set (voicing, "jetFlatAbove", v.jetFlatAbove);
     set (voicing, "jetFlatTop", v.jetFlatTop);
     set (voicing, "jetSpreading", v.jetSpreading);
@@ -345,6 +348,9 @@ std::optional<Instrument> fromValue (const json::Value& root, std::string& error
     read (voicing, "breathScale", instrument.voicing.breathScale);
     read (voicing, "breathCurve", instrument.voicing.breathCurve);
     read (voicing, "jetLowReynolds", instrument.voicing.jetLowReynolds);
+    read (voicing, "limiterLag", instrument.voicing.limiterLag);
+    read (voicing, "limiterLagGain", instrument.voicing.limiterLagGain);
+    read (voicing, "limiterLagLoss", instrument.voicing.limiterLagLoss);
     read (voicing, "jetFlatAbove", instrument.voicing.jetFlatAbove);
     read (voicing, "jetFlatTop", instrument.voicing.jetFlatTop);
     read (voicing, "jetSpreading", instrument.voicing.jetSpreading);

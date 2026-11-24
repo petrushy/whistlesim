@@ -262,6 +262,18 @@ struct Voicing
     // jetModel 1: the omega h / U above which the jet's waves stop growing (they saturate within the window
     // rather than grow without limit as linear theory has them); the response fades out by 1.6 x this.
     float jetCutoff = 0.3f;
+    // How the note's loudness is held in check can lag behind the note itself: vortex shedding at the edge and the
+    // jet's turbulence take some periods to build up. Recorded attacks (Real-examples/Golden-pressure-7-attacks-*)
+    // rise in ~22 ms, overshoot their level by +4.5 dB (more, the harder the breath peaks) and often start in the
+    // octave above; the model, limited at once, rose in 60-80 ms with no overshoot. The window's sound is followed by
+    // two envelopes, over 2 periods of the jet's band centre and over limiterLag periods; while the note grows (or the
+    // breath rises) the fast one leads, and their ratio R (limited to 1/4..4) scales the jet's amplification by
+    // R^limiterLagGain and the edge vortex loss by R^-limiterLagLoss. In a steady tone R is 1 (both envelopes have
+    // the same mean), so the steady sound stays as it was. Periods, not seconds, so it scales with the instrument.
+    // limiterLag 0 = off.
+    float limiterLag = 0.0f;
+    float limiterLagGain = 0.0f;
+    float limiterLagLoss = 0.0f;
     // A slow jet drives the pipe less than jet theory says: real whistles start each note at a Reynolds number
     // U h / nu of ~1000-1700 (Real-examples/Golden-pressure-1-swells-*: D5 ~1000, B5 ~1400), where the standard
     // model, and the theory's jet, sound the low notes at half that breath (Auvray et al. 2012 find the same: its

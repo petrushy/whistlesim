@@ -172,6 +172,7 @@ void WhistleModel::resetState()
     jetHighLow1 = jetHighLow2 = 0.0f;
     jetFilterCountdown = 0;
     jetBoostLow = 0.0f;
+    limiterFast = limiterSlow = 0.0f;
     for (auto& r : radiation)
         r.fill (0.0f);
     for (auto& d : decimatorBuffer)
@@ -206,6 +207,9 @@ void WhistleModel::setVoicing (const Voicing& v)
     breathCurve = v.breathCurve;
     jetSpreading = v.jetSpreading;
     jetBend = v.jetBend;
+    limiterLag = v.limiterLag;
+    limiterLagGain = v.limiterLagGain;
+    limiterLagLoss = v.limiterLagLoss;
     const bool newTaps = v.jetModel == 1 && (jetModel.load() != 1 || std::abs (jetCutoff.load() - v.jetCutoff) > 1.0e-6f);
     jetModel = v.jetModel;
     jetThinning = v.jetThinning;
@@ -242,6 +246,9 @@ Voicing WhistleModel::getVoicing() const
     v.breathCurve = breathCurve.load();
     v.jetSpreading = jetSpreading.load();
     v.jetBend = jetBend.load();
+    v.limiterLag = limiterLag.load();
+    v.limiterLagGain = limiterLagGain.load();
+    v.limiterLagLoss = limiterLagLoss.load();
     v.jetModel = jetModel.load();
     v.jetThinning = jetThinning.load();
     v.jetLowReynolds = jetLowReynolds.load();
@@ -630,6 +637,9 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
         jetHighB1 = (float) (-(1.0 + std::cos (w0)) / a0);
         const float flatTop = jetFlatTop.load (std::memory_order_relaxed);
         jetHighLowA = flatTop > 0.0f ? (float) (1.0 - std::exp (-std::min (3.0, w0 * flatTop))) : 1.0f;
+        const double lagPeriods = (double) limiterLag.load (std::memory_order_relaxed);
+        limiterFastA = (float) (1.0 - std::exp (-centre / (2.0 * rate)));  // Envelopes over 2 and limiterLag periods
+        limiterSlowA = lagPeriods > 0.0 ? (float) (1.0 - std::exp (-centre / (lagPeriods * rate))) : 0.0f;
 
         // Growth exponent alpha_i W at this speed: a slower jet fits more wavelengths of the disturbance into the
         // window and amplifies it more (limited to 3x slower than the reference, below which the note hardly sounds).
@@ -696,6 +706,18 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
         }
         grown = jetReynoldsShare * jetGain.load (std::memory_order_relaxed) * sum;
     }
+    // The lagging limiter (Voicing::limiterLag): the ratio of the window sound's fast envelope to its slow one.
+    float lagRatio = 1.0f, lagLog = 0.0f;
+    if (limiterSlowA > 0.0f)
+    {
+        const float soundLevel = std::abs (windowVelocity);
+        limiterFast += limiterFastA * (soundLevel - limiterFast);
+        limiterSlow += limiterSlowA * (soundLevel - limiterSlow);
+        const float floor = 1.0e-4f * speed;  // Below this both are silence: no ratio from noise
+        lagRatio = limit (0.25f, 4.0f, (limiterFast + floor) / (limiterSlow + floor));
+        lagLog = std::log (lagRatio);
+        grown *= std::exp (limiterLagGain.load (std::memory_order_relaxed) * lagLog);
+    }
     const float deflection = h * grown / speed + turbulence * jetHalfWidth * std::min (1.0f, jetSpeed / 20.0f);
     // A steady pressure difference across the jet bends it on its way: by dp W^2 / (2 rho h U^2) at the edge (a jet
     // of thickness h accelerated sideways by dp / (rho h) for W / U), so a slow jet meets the edge further off its
@@ -725,7 +747,8 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
 
     // Pressure the jet produces across the window (jet drive), minus losses from vortices shed at the edge.
     const float jetDrive = rho * cfg.dipoleLength / cfg.windowArea * jetFlowRate;
-    const float vortexDrop = -vortexLoss.load (std::memory_order_relaxed) * 0.5f * rho * (windowVelocity / 0.6f) * std::abs (windowVelocity / 0.6f);
+    const float lossLag = lagLog != 0.0f ? std::exp (-limiterLagLoss.load (std::memory_order_relaxed) * lagLog) : 1.0f;
+    const float vortexDrop = -lossLag * vortexLoss.load (std::memory_order_relaxed) * 0.5f * rho * (windowVelocity / 0.6f) * std::abs (windowVelocity / 0.6f);
     const float source = jetDrive + vortexDrop + edgeNoise + testSource;
     if (jetLog != nullptr)
         jetLog->insert (jetLog->end(), { (deflection - edge) / jetHalfWidth, jetFlow, jetDrive, vortexDrop });

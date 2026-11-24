@@ -63,6 +63,13 @@ Where each comes from, and how its voicing was found:
   (`Golden-pressure-3-breaks-*`, and the tune `Golden-pressure-4-tune-Whalley-Range-*`): the jet flattened above its
   band gives the upper registers their gain, less of it at low Reynolds numbers keeps the low notes from starting at
   a sigh. Breaks up at 0.99 × the real pressure, the third register at 1.01 ×, falling back at 1.26 × (was 1.44 ×).
+- **… real pressure and breaks, quick attacks** (2026-11-24, to be played): the same, with the lagging limiter
+  (`limiterLag` 40 periods, `limiterLagGain` 1): while a note builds up, the jet amplifies more until the slower
+  processes that hold its loudness catch up. Against the recorded attacks (`Golden-pressure-7-attacks-*`, played with
+  the measured breath): sharp first-octave attacks rise in 18 ms (recorded 22, preset 11 67) and 5 of 24 start in
+  the octave above (recorded 16, before none); second-octave attacks speak in 14 ms and settle in 5 (recorded 20 and
+  5, before 68 and 40), with one starting in the low register (before 4). Steady notes and the checks (`transition`,
+  `glide`, `breath`) are as preset 11's.
 
 ## Low D whistles
 

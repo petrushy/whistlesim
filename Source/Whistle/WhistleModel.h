@@ -93,6 +93,7 @@ public:
     std::atomic<float> jetFlatAbove { 0.0f };  // See Voicing
     std::atomic<float> jetFlatTop { 0.0f };  // See Voicing
     std::atomic<float> jetBend { 0.0f };  // See Voicing
+    std::atomic<float> limiterLag { 0.0f }, limiterLagGain { 0.0f }, limiterLagLoss { 0.0f };  // See Voicing
     std::atomic<float> fingerTap { 0.0f }, fingerSoftness { 4.0f }, bodyKnock { 0.0f }, bodyPitch { 1000.0f }, bodyRing { 15.0f };  // See Voicing
 
     // Sets all of the above that a Voicing holds, or reads them back.
@@ -278,6 +279,7 @@ private:
     std::array<float, 4> jetHighState {};
     float jetHighLowA = 1.0f, jetHighLow1 = 0.0f, jetHighLow2 = 0.0f;
     float jetReynoldsShare = 1.0f;  // What a slow jet keeps of its amplification (see Voicing::jetLowReynolds)
+    float limiterFastA = 0.0f, limiterSlowA = 0.0f, limiterFast = 0.0f, limiterSlow = 0.0f;  // Voicing::limiterLag's envelopes
     float jetBoostA = 0.0f, jetBoostLow = 0.0f;  // Lowpass that picks out those long waves
     float noiseLow0 = 0.0f, noiseLow = 0.0f, noiseHigh = 0.0f, noiseLowA = 0.0f, noiseHighA = 0.0f, noiseNorm = 1.0f;
     int noiseFilterCountdown = 0;
