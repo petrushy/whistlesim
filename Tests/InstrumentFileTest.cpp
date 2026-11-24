@@ -48,9 +48,6 @@ int main()
         in.voicing.jetBend = 7.5f;
         in.voicing.breathCurve = 1.45f;
         in.voicing.jetLowReynolds = 1050.0f;
-        in.voicing.limiterLag = 12.0f;
-        in.voicing.limiterLagGain = 0.5f;
-        in.voicing.limiterLagLoss = 1.5f;
         in.voicing.jetFlatAbove = 0.9f;
         in.voicing.jetFlatTop = 2.75f;
 
@@ -94,7 +91,6 @@ int main()
                && near (out->voicing.vortexLoss, 0.45f) && near (out->voicing.attackChiff, 2.5f)
                && near (out->voicing.fingerGapDamping, 0.8f));
         CHECK (near (out->voicing.jetBend, 7.5f) && near (out->voicing.breathCurve, 1.45f));
-        CHECK (near (out->voicing.limiterLag, 12.0f) && near (out->voicing.limiterLagGain, 0.5f) && near (out->voicing.limiterLagLoss, 1.5f));
         CHECK (near (out->voicing.jetLowReynolds, 1050.0f) && near (out->voicing.jetFlatAbove, 0.9f) && near (out->voicing.jetFlatTop, 2.75f));
     }
 

@@ -1,4 +1,4 @@
-"""attack_compare.py <rec.wav> <warbl.csv> <whistlecheck> <out_prefix> <preset>[|<voicing args>]...
+"""attack_compare.py <rec.wav> <warbl.csv> <whistlecheck> <out_prefix> <preset>...
 
 Finds the recorded attacks, renders each preset over the same spans with the measured breath (follow=,
 breath=0), and prints recording and model attack measures side by side."""
@@ -35,11 +35,9 @@ for r in recs:
 
 results = {}
 for p in presets:
-    # "<preset>|<voicing args>": e.g. "real pressure and breaks|lag=10 laggain=1"
-    name, _, extra = p.partition('|')
-    tag = ''.join(ch for ch in p if ch.isalnum())[:40]
+    tag = ''.join(ch for ch in p if ch.isalnum())[:24]
     out = f"{prefix}-{tag}"
-    cmd = ['nice', '-n', '19', wc, 'swell', rec, name, f'pressure={csv}', 'breath=0', 'follow=' + ','.join(spans), f'wav={out}'] + extra.split()
+    cmd = ['nice', '-n', '19', wc, 'swell', rec, p, f'pressure={csv}', 'breath=0', 'follow=' + ','.join(spans), f'wav={out}']
     log = subprocess.run(cmd, capture_output=True, text=True).stdout
     open(out + '.log', 'w').write(log)
     mrate, mx = A.load_wav(out + '-follow.wav')

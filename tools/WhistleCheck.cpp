@@ -218,9 +218,6 @@ static void jetVoicingArgs (int argc, char* argv[], int from, Voicing& v)
         if (arg.startsWith ("thin=")) v.jetThinning = value;
         if (arg.startsWith ("cutoff=")) v.jetCutoff = value;
         if (arg.startsWith ("lowre=")) v.jetLowReynolds = value;
-        if (arg.startsWith ("lag=")) v.limiterLag = value;  // Voicing::limiterLag (periods) and its strengths
-        if (arg.startsWith ("laggain=")) v.limiterLagGain = value;
-        if (arg.startsWith ("lagloss=")) v.limiterLagLoss = value;
         if (arg.startsWith ("flat=")) v.jetFlatAbove = value;
         if (arg.startsWith ("flattop=")) v.jetFlatTop = value;
         if (arg.startsWith ("bend=")) v.jetBend = value;
