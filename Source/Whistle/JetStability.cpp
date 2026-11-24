@@ -158,4 +158,65 @@ std::complex<double> jetWavenumber (double omega, double thetaOverH, std::comple
     return nan;
 }
 
+std::vector<double> jetDispersionTaps (double windowOverH, double thetaOverH, double convection, double strouhal, double share,
+                                       double step, int taps)
+{
+    constexpr double pi = 3.14159265358979323846;
+    constexpr double lowest = 0.03, highest = 0.4;
+
+    // The theory's phase speed over Omega 0.03-0.4, relative to its speed at the band centre.
+    auto theorySpeed = [&] (double omegaH, std::complex<double>& guess)
+    {
+        const auto alpha = jetWavenumber (omegaH, thetaOverH, guess);
+        if (! std::isfinite (alpha.real()) || alpha.real() <= 0.0)
+            return std::nan ("");
+        guess = alpha;
+        return omegaH / alpha.real();
+    };
+    std::complex<double> guess { 0.0, 0.0 };
+    const double centreSpeed = theorySpeed (2.0 * pi * strouhal, guess);
+    if (! std::isfinite (centreSpeed) || convection <= 0.0)
+        return {};
+    std::vector<double> omegas, speeds;
+    guess = { 0.0, 0.0 };
+    for (int i = 0; i < 32; ++i)
+    {
+        const double omegaH = lowest * std::pow (highest / lowest, i / 31.0);
+        const double theory = theorySpeed (omegaH, guess);
+        if (! std::isfinite (theory))
+            continue;
+        omegas.push_back (omegaH);
+        speeds.push_back (convection * (1.0 + share * (theory / centreSpeed - 1.0)));
+    }
+    if (omegas.size() < 4)
+        return {};
+    auto speedAt = [&] (double omegaH)  // Interpolated in log Omega, held beyond the ends
+    {
+        if (omegaH <= omegas.front())
+            return speeds.front();
+        if (omegaH >= omegas.back())
+            return speeds.back();
+        const auto upper = (size_t) (std::upper_bound (omegas.begin(), omegas.end(), omegaH) - omegas.begin());
+        const double t = std::log (omegaH / omegas[upper - 1]) / std::log (omegas[upper] / omegas[upper - 1]);
+        return speeds[upper - 1] + t * (speeds[upper] - speeds[upper - 1]);
+    };
+
+    // Frequency sampling: H(Omega) = exp(-i Omega W / (h c)) on a fine grid, back to taps by an inverse DFT.
+    constexpr int points = 2048;
+    std::vector<double> out ((size_t) taps, 0.0);
+    for (int n = 0; n < taps; ++n)
+    {
+        double sum = 0.0;
+        for (int k = 0; k <= points / 2; ++k)
+        {
+            const double omegaH = 2.0 * pi * k / (points * step);  // Omega of bin k (tap spacing `step` h / U)
+            const double phase = omegaH > 0.0 ? omegaH * windowOverH / speedAt (omegaH) : 0.0;
+            const double weight = (k == 0 || k == points / 2) ? 1.0 : 2.0;  // The conjugate half
+            sum += weight * std::cos (2.0 * pi * k * n / points - phase);
+        }
+        out[(size_t) n] = sum / points;
+    }
+    return out;
+}
+
 } // namespace whistle

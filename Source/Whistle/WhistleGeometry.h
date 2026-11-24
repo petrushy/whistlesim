@@ -262,6 +262,13 @@ struct Voicing
     // jetModel 1: the omega h / U above which the jet's waves stop growing (they saturate within the window
     // rather than grow without limit as linear theory has them); the response fades out by 1.6 x this.
     float jetCutoff = 0.3f;
+    // Dispersion: disturbances on a real jet travel at a speed that rises with frequency (Rayleigh's equation for the
+    // windway's profile: ~0.37 U for long waves, omega h / U ~0.05, to ~0.55 U for short ones, ~0.4). jetConvection
+    // is then the speed at the jet's band centre, as fitted, and waves longer than that travel slower, shorter ones
+    // faster, by the theory's ratio, times this (0 = one speed for all, as before; 1 = the theory's). A long wave
+    // keeps its phase over the window at higher jet speeds, so a low note can still start under a strong breath
+    // (tongued attacks peak at ~2 x the breath they settle to, Real-examples/Golden-pressure-7-attacks-*).
+    float jetDispersion = 0.0f;
     // A slow jet drives the pipe less than jet theory says: real whistles start each note at a Reynolds number
     // U h / nu of ~1000-1700 (Real-examples/Golden-pressure-1-swells-*: D5 ~1000, B5 ~1400), where the standard
     // model, and the theory's jet, sound the low notes at half that breath (Auvray et al. 2012 find the same: its

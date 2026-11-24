@@ -93,6 +93,7 @@ public:
     std::atomic<float> jetFlatAbove { 0.0f };  // See Voicing
     std::atomic<float> jetFlatTop { 0.0f };  // See Voicing
     std::atomic<float> jetBend { 0.0f };  // See Voicing
+    std::atomic<float> jetDispersion { 0.0f };  // See Voicing
     std::atomic<float> fingerTap { 0.0f }, fingerSoftness { 4.0f }, bodyKnock { 0.0f }, bodyPitch { 1000.0f }, bodyRing { 15.0f };  // See Voicing
 
     // Sets all of the above that a Voicing holds, or reads them back.
@@ -217,6 +218,13 @@ private:
         std::array<float, kJetTaps> jetTaps {};
         float jetTapStep = 1.0f;
         float jetTapsCutoff = 0.0f;  // The cutoff they were made with
+        // Voicing::jetDispersion: the jet's travel over the window as taps, tap k at k dispersionTapStep h / U
+        // (see jetDispersionTaps); none = a plain delay at jetConvection.
+        static constexpr int kDispersionTaps = 64;
+        std::array<float, kDispersionTaps> dispersionTaps {};
+        float dispersionTapStep = 0.5f;
+        bool dispersive = false;
+        float dispersionMadeWith[3] {};  // jetDispersion, jetConvection, jetStrouhal they were fitted for
     };
 
     void buildConfig (const Geometry&, Config&) const;
@@ -231,6 +239,7 @@ private:
     Config pending;
     std::atomic<bool> hasPending { false };
     Config config;
+    std::array<float, 3> fittedDispersion {};  // What the pending/current config's dispersion was fitted for (under pendingLock)
 
     // Bore state
     std::array<DelayLine, kMaxSegments> right {}, left {};

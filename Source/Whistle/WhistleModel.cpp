@@ -206,6 +206,15 @@ void WhistleModel::setVoicing (const Voicing& v)
     breathCurve = v.breathCurve;
     jetSpreading = v.jetSpreading;
     jetBend = v.jetBend;
+    jetDispersion = v.jetDispersion;
+    std::array<float, 3> fitted;
+    {
+        const SpinLock::ScopedLock lock (pendingLock);
+        fitted = fittedDispersion;
+    }
+    auto differs = [] (float a, float b) { return std::abs (a - b) > 1.0e-7f; };
+    if (v.jetDispersion > 0.0f && (differs (fitted[0], v.jetDispersion) || differs (fitted[1], v.jetConvection) || differs (fitted[2], v.jetStrouhal)))
+        setGeometry (getGeometry());  // Refit the dispersion's delay and all-pass
     const bool newTaps = v.jetModel == 1 && (jetModel.load() != 1 || std::abs (jetCutoff.load() - v.jetCutoff) > 1.0e-6f);
     jetModel = v.jetModel;
     jetThinning = v.jetThinning;
@@ -242,6 +251,7 @@ Voicing WhistleModel::getVoicing() const
     v.breathCurve = breathCurve.load();
     v.jetSpreading = jetSpreading.load();
     v.jetBend = jetBend.load();
+    v.jetDispersion = jetDispersion.load();
     v.jetModel = jetModel.load();
     v.jetThinning = jetThinning.load();
     v.jetLowReynolds = jetLowReynolds.load();
@@ -264,6 +274,7 @@ void WhistleModel::setGeometry (const Geometry& g)
     geometry = g;
     pending = built;
     hasPending = true;
+    fittedDispersion = { built.dispersionMadeWith[0], built.dispersionMadeWith[1], built.dispersionMadeWith[2] };
 }
 
 void WhistleModel::buildConfig (const Geometry& g, Config& out) const
@@ -435,6 +446,35 @@ void WhistleModel::buildConfig (const Geometry& g, Config& out) const
         }
         out.jetTapsCutoff = jetCutoff.load();
     }
+
+    // Voicing::jetDispersion: the phase the jet should have over the window, Omega W / (h c(Omega)) with Omega =
+    // omega h / U, where c(Omega) = jetConvection (1 + d (c_theory(Omega) / c_theory(band centre) - 1)), is fitted by
+    // a pure delay tau h / U plus a first-order all-pass (corner a U / h), whose phase 2 atan(Omega / a) adds most
+    // delay to the longest waves. Fitted over Omega 0.03-0.4, where the notes' fundamentals and octaves lie.
+    const float dispersionShare = jetDispersion.load();
+    const float convection = jetConvection.load();
+    const float strouhal = jetStrouhal.load();
+    out.dispersionMadeWith[0] = dispersionShare;
+    out.dispersionMadeWith[1] = convection;
+    out.dispersionMadeWith[2] = strouhal;
+    if (dispersionShare > 0.0f && convection > 0.0f)
+    {
+        const double u = std::max (5.0, (double) out.referenceJetSpeed);
+        const double thetaH = std::min (0.067, 0.664 * std::sqrt (kKinematicViscosity * g.windwayLength / u) / g.windwayHeight);
+        const auto taps = jetDispersionTaps (g.windowLength / g.windwayHeight, thetaH, convection, strouhal, dispersionShare,
+                                             out.dispersionTapStep, Config::kDispersionTaps);
+        if (! taps.empty())
+        {
+            for (int k = 0; k < Config::kDispersionTaps; ++k)
+            {
+                // A half-Hann fade over the last quarter, as for the theory's jet.
+                const int fadeFrom = Config::kDispersionTaps * 3 / 4;
+                const double fade = k < fadeFrom ? 1.0 : 0.5 + 0.5 * std::cos (kPi * (k - fadeFrom) / (Config::kDispersionTaps / 4.0));
+                out.dispersionTaps[(size_t) k] = (float) (taps[(size_t) k] * fade);
+            }
+            out.dispersive = true;
+        }
+    }
 }
 
 void WhistleModel::fingerLands (int hole, float speed)
@@ -564,11 +604,30 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
     jetLine[(size_t) jetWrite] = windowVelocity;
     jetWrite = (jetWrite + 1) & (kJetLineSize - 1);
     const float convection = jetConvection.load (std::memory_order_relaxed);
+    // The travel at jetConvection (the plain delay; with dispersion, the speed at the band centre, for the scope).
     const float travel = limit (2.0f, (float) kJetLineSize - 4.0f, cfg.windowLength / (convection * speed) * (float) rate);
-    const int whole = (int) travel;
-    const float frac = travel - (float) whole;
-    const float delayed = (1.0f - frac) * jetLine[(size_t) ((jetWrite - whole) & (kJetLineSize - 1))]
-                          + frac * jetLine[(size_t) ((jetWrite - whole - 1) & (kJetLineSize - 1))];
+    float delayed = 0.0f;
+    if (cfg.dispersive)
+    {
+        // Voicing::jetDispersion: the travel as taps spaced in h / U, read from the same line.
+        const float spacing = std::min (cfg.dispersionTapStep * h / speed * (float) rate,
+                                        ((float) kJetLineSize - 8.0f) / (float) Config::kDispersionTaps);
+        for (int k = 0; k < Config::kDispersionTaps; ++k)
+        {
+            const float at = 1.0f + (float) k * spacing;
+            const int tapWhole = (int) at;
+            const float tapFrac = at - (float) tapWhole;
+            delayed += cfg.dispersionTaps[(size_t) k] * ((1.0f - tapFrac) * jetLine[(size_t) ((jetWrite - tapWhole) & (kJetLineSize - 1))]
+                                                         + tapFrac * jetLine[(size_t) ((jetWrite - tapWhole - 1) & (kJetLineSize - 1))]);
+        }
+    }
+    else
+    {
+        const int whole = (int) travel;
+        const float frac = travel - (float) whole;
+        delayed = (1.0f - frac) * jetLine[(size_t) ((jetWrite - whole) & (kJetLineSize - 1))]
+                  + frac * jetLine[(size_t) ((jetWrite - whole - 1) & (kJetLineSize - 1))];
+    }
 
     // Turbulence. One noise signal, in a band centred on a frequency that rises with the jet speed (f ~ U / h:
     // blowing harder sounds brighter), drives two things:

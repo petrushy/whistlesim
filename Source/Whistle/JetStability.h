@@ -38,4 +38,12 @@ std::complex<double> jetResponse (double omegaH, double windowOverH, double thet
 std::vector<double> jetImpulseResponse (double windowOverH, double thetaOverH, double step, int taps, double cutoff, double* neutral = nullptr);
 
 
+// The jet's travel over the window with dispersion (Voicing::jetDispersion), as taps: the window's sound reaches
+// the edge as sum_k taps[k] v(t - k step h / U), a filter of unit gain whose phase is Omega W / (h c(Omega)), with
+// Omega = omega h / U and c(Omega) = convection (1 + share (c_theory(Omega) / c_theory(2 pi strouhal) - 1)), from
+// Rayleigh's equation for the windway's profile. Below Omega 0.03 and above 0.4 the speed is held at its value
+// there (the notes' fundamentals and octaves lie in between). Empty if the theory finds no growing wave.
+std::vector<double> jetDispersionTaps (double windowOverH, double thetaOverH, double convection, double strouhal, double share,
+                                       double step, int taps);
+
 } // namespace whistle

@@ -245,6 +245,7 @@ static void jetVoicingArgs (int argc, char* argv[], int from, Voicing& v)
         if (arg.startsWith ("thin=")) v.jetThinning = value;
         if (arg.startsWith ("cutoff=")) v.jetCutoff = value;
         if (arg.startsWith ("lowre=")) v.jetLowReynolds = value;
+        if (arg.startsWith ("disp=")) v.jetDispersion = value;  // Voicing::jetDispersion
         if (arg.startsWith ("flat=")) v.jetFlatAbove = value;
         if (arg.startsWith ("flattop=")) v.jetFlatTop = value;
         if (arg.startsWith ("bend=")) v.jetBend = value;
@@ -3525,6 +3526,39 @@ int main (int argc, char* argv[])
             double cutoff = 0.3;
             for (int i = 3; i < argc; ++i)
                 if (juce::String (argv[i]).startsWith ("cutoff=")) cutoff = juce::String (argv[i]).fromFirstOccurrenceOf ("=", false, false).getDoubleValue();
+        {
+            // Voicing::jetDispersion's fit (the preset's convection and band centre), at the lowest note's speed.
+            const double referenceSpeed = std::max (5.0, presetLowestNote (g) * g.windwayHeight / 0.02);
+            const double thetaH = std::min (0.067, 0.664 * std::sqrt (1.5e-5 * g.windwayLength / referenceSpeed) / g.windwayHeight);
+            const auto presetJet = presetVoicing (index);
+            for (double share : { 0.5, 1.0 })
+            {
+                // The taps' own phase speed: c / U = Omega (W / h) / phase, the phase unwrapped from low Omega up.
+                constexpr double step = 0.5;
+                const double windowH = g.windowLength / g.windwayHeight;
+                const auto taps = jetDispersionTaps (windowH, thetaH, presetJet.jetConvection, presetJet.jetStrouhal, share, step, 64);
+                std::printf ("Dispersion %.1f (convection %.2f at the band centre, Strouhal %.3f), as 64 taps %.1f h/U apart:\n   c/U  ",
+                             share, presetJet.jetConvection, presetJet.jetStrouhal, step);
+                double unwrapped = 0.0, last = 0.0;
+                for (int i = 1; i <= 400; ++i)
+                {
+                    const double omegaH = 0.001 * i;
+                    std::complex<double> response { 0.0, 0.0 };
+                    double gain = 0.0;
+                    for (size_t k = 0; k < taps.size(); ++k)
+                        response += taps[k] * std::exp (std::complex<double> (0.0, -omegaH * step * (double) k));
+                    double phase = -std::arg (response);
+                    while (phase - last > 3.14159) phase -= 2.0 * 3.14159265358979;
+                    while (phase - last < -3.14159) phase += 2.0 * 3.14159265358979;
+                    last = phase;
+                    unwrapped = phase;
+                    gain = std::abs (response);
+                    if (i == 40 || i == 60 || i == 80 || i == 120 || i == 170 || i == 250 || i == 350)
+                        std::printf ("  %.2f: %.2f (%+.1f dB)", omegaH, omegaH * windowH / unwrapped, 20.0 * std::log10 (gain));
+                }
+                std::printf ("\n");
+            }
+        }
             const auto taps = jetImpulseResponse (w / h, theta / h, step, 64, cutoff, &neutral);
             std::printf ("\nAs taps (600 Pa, theta/h %.3f, step %.1f h/U, neutral omega h/U %.2f):\n ", theta / h, step, neutral);
             for (size_t k = 0; k < taps.size(); ++k)
