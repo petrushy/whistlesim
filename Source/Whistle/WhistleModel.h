@@ -93,6 +93,7 @@ public:
     std::atomic<float> jetFlatAbove { 0.0f };  // See Voicing
     std::atomic<float> jetFlatTop { 0.0f };  // See Voicing
     std::atomic<float> jetBend { 0.0f };  // See Voicing
+    std::atomic<float> jetLayerThinning { 0.0f };  // See Voicing
     std::atomic<float> fingerTap { 0.0f }, fingerSoftness { 4.0f }, bodyKnock { 0.0f }, bodyPitch { 1000.0f }, bodyRing { 15.0f };  // See Voicing
 
     // Sets all of the above that a Voicing holds, or reads them back.
@@ -211,6 +212,7 @@ private:
         float jetGrowth = 1.0f;     // Amplification of the jet's deflection on its way to the edge.
         float jetGrowthExponent = 0.0f;  // ln of jetGrowth: alpha_i W
         float referenceJetSpeed = 30.0f;  // m/s: the jet speed whose band centre (Strouhal 0.02) is the lowest note
+        float referenceDisplacement = 0.0f;  // m: the windway's boundary-layer displacement thickness at that speed
         float dipoleLength = 0.0f;  // delta_d in the jet-drive pressure.
         // jetModel 1: the theory's jet as taps, tap k at a delay of k jetTapStep h / U (see jetImpulseResponse).
         static constexpr int kJetTaps = 64;

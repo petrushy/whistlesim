@@ -262,6 +262,15 @@ struct Voicing
     // jetModel 1: the omega h / U above which the jet's waves stop growing (they saturate within the window
     // rather than grow without limit as linear theory has them); the response fades out by 1.6 x this.
     float jetCutoff = 0.3f;
+    // The jet thins as it speeds up: it leaves the windway as a flat core between two shear layers, the windway's
+    // boundary layers, whose thickness goes as sqrt(nu L / U) (Blasius; the same displacement thickness that sets
+    // windwayFriction's flow loss, at most that of fully developed flow). The edge of the jet, which sets how
+    // sharply it switches between inside and outside at the labium, then sharpens with the jet's speed, and the
+    // same swing makes more harmonics. The laminar half-width 0.4 h is scaled by (delta(U) / delta(U_ref))^this,
+    // U_ref the lowest note's reference speed (1 = the boundary layers' own scaling; 0 = a fixed width, as before).
+    // Real whistles brighten with breath (Real-examples/Golden-pressure-5/-6: H5-H8 +4 to +5 dB per doubling of
+    // breath), where a fixed width lets the swing, and with it the harmonics, fall as the band moves up.
+    float jetLayerThinning = 0.0f;
     // A slow jet drives the pipe less than jet theory says: real whistles start each note at a Reynolds number
     // U h / nu of ~1000-1700 (Real-examples/Golden-pressure-1-swells-*: D5 ~1000, B5 ~1400), where the standard
     // model, and the theory's jet, sound the low notes at half that breath (Auvray et al. 2012 find the same: its

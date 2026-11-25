@@ -206,6 +206,7 @@ void WhistleModel::setVoicing (const Voicing& v)
     breathCurve = v.breathCurve;
     jetSpreading = v.jetSpreading;
     jetBend = v.jetBend;
+    jetLayerThinning = v.jetLayerThinning;
     const bool newTaps = v.jetModel == 1 && (jetModel.load() != 1 || std::abs (jetCutoff.load() - v.jetCutoff) > 1.0e-6f);
     jetModel = v.jetModel;
     jetThinning = v.jetThinning;
@@ -242,6 +243,7 @@ Voicing WhistleModel::getVoicing() const
     v.breathCurve = breathCurve.load();
     v.jetSpreading = jetSpreading.load();
     v.jetBend = jetBend.load();
+    v.jetLayerThinning = jetLayerThinning.load();
     v.jetModel = jetModel.load();
     v.jetThinning = jetThinning.load();
     v.jetLowReynolds = jetLowReynolds.load();
@@ -416,6 +418,8 @@ void WhistleModel::buildConfig (const Geometry& g, Config& out) const
     out.jetGrowthExponent = (float) (0.38 * g.windowLength / g.windwayHeight);  // Jet instability growth (alpha_i ~ 0.38/h)
     out.jetGrowth = std::exp (out.jetGrowthExponent);
     out.referenceJetSpeed = (float) (presetLowestNote (g) * g.windwayHeight / 0.02);
+    out.referenceDisplacement = (float) std::min (g.windwayHeight / 6.0,
+                                                  1.72 * std::sqrt (kKinematicViscosity * g.windwayLength / std::max (1.0, (double) out.referenceJetSpeed)));
     out.dipoleLength = (float) (4.0 / kPi * std::sqrt (2.0 * g.windwayHeight * g.windowLength));
 
     // The theory's jet (jetModel 1), with the boundary layers of a jet at the lowest note's reference speed:
@@ -677,7 +681,16 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
     // The jet's half-width where it meets the edge: 0.4 h leaving the flue, widening across the window as it becomes
     // turbulent (plane turbulent jet: ~0.1 per unit distance).
     const float spreading = std::max (0.0f, jetSpreading.load (std::memory_order_relaxed) + current.spreadingShift);
-    const float jetHalfWidth = 0.4f * h + spreading * turbulent * 0.1f * cfg.windowLength;
+    // Voicing::jetLayerThinning: the laminar half-width follows the windway's boundary layers, thinner when faster.
+    float laminarHalfWidth = 0.4f * h;
+    const float layerThinning = jetLayerThinning.load (std::memory_order_relaxed);
+    if (layerThinning > 0.0f && cfg.referenceDisplacement > 0.0f)
+    {
+        const float displacementNow = std::min (h / 6.0f, 1.72f * std::sqrt (kKinematicViscosity * cfg.windwayLength / speed));
+        const float ratio = limit (0.5f, 2.0f, displacementNow / cfg.referenceDisplacement);
+        laminarHalfWidth *= std::pow (ratio, layerThinning);
+    }
+    const float jetHalfWidth = laminarHalfWidth + spreading * turbulent * 0.1f * cfg.windowLength;
     // The slow jet's extra growth is for long waves (at and below the band centre), not for high resonances.
     jetBoostLow += jetBoostA * (filtered - jetBoostLow);
     float grown = jetReynoldsShare * jetAmplification * (filtered + jetSlowBoost * jetBoostLow);
