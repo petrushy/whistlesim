@@ -3843,12 +3843,14 @@ int main (int argc, char* argv[])
     {
         const auto index = (size_t) (argc > 2 ? presetArg (argv[2]) : 0);
         auto g = presets()[index];
+        instrumentGeometryArg (argc, argv, 3, g);
         for (int i = 3; i < argc; ++i)
             if (juce::String (argv[i]).startsWith ("wallloss="))
                 g.wallLoss = juce::String (argv[i]).fromFirstOccurrenceOf ("=", false, false).getDoubleValue();
         std::printf ("%s: passive resonances (jet off). An impulse at the window; the model's admittance U/p there\n"
                      "against Acoustics' 1/Z. Per resonance: frequency (Acoustics), the model's offset in cents,\n"
-                     "Q (Acoustics / model) and the model's peak height relative to Acoustics (dB).\n\n", g.name.c_str());
+                     "Q (Acoustics / model), the model's peak height relative to Acoustics (dB) and its admittance\n"
+                     "peak itself (dB, the same scale for every fingering: how strongly that resonance can be driven).\n\n", g.name.c_str());
 
         constexpr double hostRate = 48000.0, rate = 2.0 * hostRate;  // The model runs at twice the host rate
         constexpr int order = 17;
@@ -3923,8 +3925,8 @@ int main (int argc, char* argv[])
                     if (freq[i] > a.hz * 0.917 && freq[i] < a.hz * 1.09 && (best == 0 || modelMag[i] > modelMag[best]))
                         best = i;
                 const auto m = describe (freq, modelMag, best);
-                std::printf ("   %6.0f Hz %+4.0f c Q %3.0f/%3.0f %+5.1f dB", a.hz, 1200.0 * std::log2 (m.hz / a.hz), a.q, m.q,
-                             20.0 * std::log10 (m.height / a.height));
+                std::printf ("   %6.0f Hz %+4.0f c Q %3.0f/%3.0f %+5.1f dB peak %5.1f dB", a.hz, 1200.0 * std::log2 (m.hz / a.hz), a.q, m.q,
+                             20.0 * std::log10 (m.height / a.height), 20.0 * std::log10 (m.height));
             }
             std::printf ("\n");
         }
