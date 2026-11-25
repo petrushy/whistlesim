@@ -169,6 +169,7 @@ void WhistleModel::resetState()
     for (auto& st : jetState)
         st.fill (0.0f);
     jetHighState.fill (0.0f);
+    jetLowState.fill (0.0f);
     jetHighLow1 = jetHighLow2 = 0.0f;
     jetFilterCountdown = 0;
     jetBoostLow = 0.0f;
@@ -211,6 +212,7 @@ void WhistleModel::setVoicing (const Voicing& v)
     jetThinning = v.jetThinning;
     jetLowReynolds = v.jetLowReynolds;
     jetFlatAbove = v.jetFlatAbove;
+    jetFlatBelow = v.jetFlatBelow;
     jetFlatTop = v.jetFlatTop;
     jetCutoff = v.jetCutoff;
     if (newTaps)
@@ -246,6 +248,7 @@ Voicing WhistleModel::getVoicing() const
     v.jetThinning = jetThinning.load();
     v.jetLowReynolds = jetLowReynolds.load();
     v.jetFlatAbove = jetFlatAbove.load();
+    v.jetFlatBelow = jetFlatBelow.load();
     v.jetFlatTop = jetFlatTop.load();
     v.jetCutoff = jetCutoff.load();
     v.fingerTap = fingerTap.load();
@@ -627,6 +630,8 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
         jetA1 = (float) (-2.0 * std::cos (w0) / a0);
         jetA2 = (float) ((1.0 - alpha) / a0);
         jetHighB0 = (float) ((1.0 + std::cos (w0)) / 2.0 / a0);
+        jetLowB0 = (float) ((1.0 - std::cos (w0)) / 2.0 / a0);
+        jetLowB1 = (float) ((1.0 - std::cos (w0)) / a0);
         jetHighB1 = (float) (-(1.0 + std::cos (w0)) / a0);
         const float flatTop = jetFlatTop.load (std::memory_order_relaxed);
         jetHighLowA = flatTop > 0.0f ? (float) (1.0 - std::exp (-std::min (3.0, w0 * flatTop))) : 1.0f;
@@ -647,6 +652,18 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
     }
     float filtered = delayed;
     const float flatAbove = jetFlatAbove.load (std::memory_order_relaxed);
+    const float flatBelow = jetFlatBelow.load (std::memory_order_relaxed);
+    float lowPassed = 0.0f;
+    if (flatBelow != 0.0f)
+    {
+        // Voicing::jetFlatBelow: a low-pass with the band-pass's poles, added below (flat gain under the centre).
+        auto& st = jetLowState;
+        lowPassed = jetLowB0 * (delayed + st[1]) + jetLowB1 * st[0] - jetA1 * st[2] - jetA2 * st[3];
+        st[1] = st[0];
+        st[0] = delayed;
+        st[3] = st[2];
+        st[2] = lowPassed;
+    }
     if (flatAbove != 0.0f)
     {
         auto& st = jetHighState;
@@ -674,6 +691,7 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
         jetHighLow2 += jetHighLowA * (jetHighLow1 - jetHighLow2);
         filtered += flatAbove * jetHighLow2;
     }
+    filtered += flatBelow * lowPassed;
     // The jet's half-width where it meets the edge: 0.4 h leaving the flue, widening across the window as it becomes
     // turbulent (plane turbulent jet: ~0.1 per unit distance).
     const float spreading = std::max (0.0f, jetSpreading.load (std::memory_order_relaxed) + current.spreadingShift);

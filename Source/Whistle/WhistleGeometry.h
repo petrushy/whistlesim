@@ -277,6 +277,14 @@ struct Voicing
     // ~560). The plain band-pass dropped back at ~1.6 x that. The roll-off keeps the second octave's own harmonics
     // (2 x the centre and up) from brightening it. 0 = the plain band-pass.
     float jetFlatAbove = 0.0f;
+    // The jet's band-pass flattened below its centre: plus this x a low-pass at the centre (same poles; 1 = as much
+    // gain below the centre as at it). Jet theory (the deflection at the edge per unit of the window's sound,
+    // receptivity v / (i omega) times the growth over the window; WhistleCheck jet) is flat within ~2 dB from
+    // omega h / U 0.03 to 0.15, where the band-pass rolls off 6 dB per octave. Blowing harder lowers a note's
+    // omega h / U, so with the band-pass the jet amplifies the note less and its swing over the edge, and with it
+    // the upper harmonics, falls; real whistles get brighter (Real-examples/Golden-pressure-5/-6: H5-H8 +4 to +5 dB
+    // per doubling of breath, the band-pass jet -2 to -6). It replaces slowJetGrowth's boost of slow jets. 0 = off.
+    float jetFlatBelow = 0.0f;
     float jetFlatTop = 0.0f;
     // A steady sideways push on the jet as it crosses the window, as the pressure difference across it that would
     // give it (Pa; positive bends the jet out of the pipe, which is the same as moving the edge further in). A thin

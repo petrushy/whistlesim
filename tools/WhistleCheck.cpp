@@ -250,6 +250,7 @@ static void jetVoicingArgs (int argc, char* argv[], int from, Voicing& v)
         if (arg.startsWith ("lowre=")) v.jetLowReynolds = value;
         if (arg.startsWith ("flat=")) v.jetFlatAbove = value;
         if (arg.startsWith ("flattop=")) v.jetFlatTop = value;
+        if (arg.startsWith ("flatbelow=")) v.jetFlatBelow = value;  // Voicing::jetFlatBelow
         if (arg.startsWith ("bend=")) v.jetBend = value;
         if (arg.startsWith ("tap=")) v.fingerTap = value;
         if (arg.startsWith ("soft=")) v.fingerSoftness = value;
