@@ -360,6 +360,13 @@ InstrumentPage::InstrumentPage (AudioEngine& a) : audio (a)
         .setTooltip ("A slowly blown jet amplifies more (more wavelengths fit across the window), a fast one less: soft notes come "
                      "out rich, like a real whistle's bottom D, and the hard-blown second octave purer. 0 = the same at any "
                      "speed; 0.67 = thin-jet theory.");
+    addRow ("Jet flat below its band", 0.0, 1.0, 0.01, "", [&model] { return (double) model.jetFlatBelow.load(); },
+            [&model] (double v) { model.jetFlatBelow = (float) v; }, false)
+        .setTooltip ("How much the jet still amplifies notes below the frequency it prefers (1 = as much as at it, as jet theory "
+                     "has it; 0 = falling off below it, as before). Blowing harder moves that frequency up, so without this a "
+                     "note gets less of the jet's push and darkens; with it the tone brightens with breath, as real whistles do. "
+                     "Experimental: at high values a vented note (high D with the top hole open) can fall onto a lower note. "
+                     "Usually with slow-jet growth at 0, which it replaces.");
     // Up to 4: the Golden style uses 3.
     addRow ("Jet spreading", 0.0, 4.0, 0.01, "", [&model] { return (double) model.jetSpreading.load(); },
             [&model] (double v) { model.jetSpreading = (float) v; }, false)
