@@ -249,6 +249,21 @@ int main()
         check (! whistle::smoothLearnedBreath (few).has_value(), "fewer than three pitches: left alone", 0.0);
     }
 
+    std::printf ("Bluetooth batches: the time between them on WARBL's clock:\n");
+    {
+        auto stream = std::make_unique<StreamCore>();  // The queues: too big for a Windows thread's stack
+        stream->simulateBluetooth = true;
+        stream->setSimulating (true);
+        for (int tick = 0; tick < 1500; ++tick)  // 3 s of the 2 ms timer: 5 samples every 15 ms
+            stream->simulatorTick (tick * 2.0);
+        const auto stats = stream->getStats();
+        check (stats.bluetooth && std::abs (stats.batchIntervalMs - 15.0) < 0.5, "a batch every 15 ms", stats.batchIntervalMs);
+        check (std::abs (stats.framesPerBatch - 5.0) < 0.2, "5 samples each", stats.framesPerBatch);
+        const auto summary = StreamCore::transportSummary (stats, true);
+        check (summary.rfind ("Bluetooth: a batch every 15.0 ms", 0) == 0, ("summary: \"" + summary + "\"").c_str(), 0.0);
+        check (StreamCore::transportSummary (stats, false).empty(), "nothing when no frames arrive", 0.0);
+    }
+
     std::printf (failures == 0 ? "All player tests passed\n" : "%d failures\n", failures);
     return failures == 0 ? 0 : 1;
 }

@@ -49,7 +49,7 @@ public:
     // Returns an error message, or empty on success.
     std::string loadImpulseResponse (const reverb::Buffer& measured, double sampleRate, const std::string& name, const std::string& path);
 
-    std::atomic<float> wetDb { -6.0f };
+    std::atomic<float> wetDb { -18.0f };
     std::atomic<float> preDelayMs { 0.0f };
 
     std::string getCurrentName() const;
