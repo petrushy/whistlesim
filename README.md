@@ -15,7 +15,7 @@ WARBL needs firmware with the sensor stream: the official WARBL2 firmware from v
 
 ## Download
 
-Ready-built versions are on the [Releases](https://github.com/petrushy/whistlesim/releases) page: macOS 12 or newer (Apple silicon and Intel), Windows 10 or newer (x64) and Linux (x86_64, glibc 2.39 or newer, e.g. Ubuntu 24.04). They aren't signed by a known developer, so the first time, right-click the app and choose **Open** on macOS, or **More info → Run anyway** on Windows. The release notes say more.
+Ready-built versions are on the [Releases](https://github.com/petrushy/whistlesim/releases) page: macOS 12 or newer (Apple silicon and Intel), Windows 10 or newer (x64) and Linux (x86_64, glibc 2.39 or newer, e.g. Ubuntu 24.04). They aren't signed by a known developer, so the first launch needs your permission. On macOS 15 or newer, open the app once, close the warning, then go to System Settings → Privacy & Security and click **Open Anyway** (on macOS 12-14, right-click the app and choose **Open**). On Windows, choose **More info → Run anyway**. The release notes say more.
 
 ## Building
 
