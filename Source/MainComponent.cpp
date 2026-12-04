@@ -34,7 +34,7 @@ MainComponent::MainComponent()
     tabs.addTab ("Instrument", background, instrument, true);
     workshop = new WorkshopPage (audio, *instrument);
     tabs.addTab ("Tuning workshop", background, scaled (workshop), true);
-    sensors = new SensorsPage (audio, receiver);
+    sensors = new SensorsPage (audio);
     tabs.addTab ("Sensors", background, scaled (sensors), true);
     tabs.addTab ("Model", background, scaled (new ModelPage (audio)), true);
     tabs.setTabBarDepth (30);
