@@ -15,6 +15,7 @@
 #include <fstream>
 #include <sstream>
 #include <memory>
+#include <set>
 #include <thread>
 #include <vector>
 
@@ -203,6 +204,19 @@ int main()
         csv.close();  // Before removing the folder: Windows won't delete open files
         check (rows > 950 && rows < 1050, "a CSV row per frame (500 a second)", rows);
         check (sensorsLine && audioStart, "the header's sensor settings and the audio's start", comments);
+
+        // Quick takes (several in one second) each keep their own files.
+        std::set<std::string> names { recorder.getBaseName() };
+        for (int take = 0; take < 3; ++take)
+        {
+            recorder.start (folder.string(), kRate, { "take " + std::to_string (take) });
+            names.insert (recorder.getBaseName());
+            recorder.stop();
+        }
+        int files = 0;
+        for (const auto& entry : std::filesystem::directory_iterator (folder, ignored))
+            files += entry.path().extension() == ".wav" || entry.path().extension() == ".csv";
+        check (names.size() == 4 && files == 8, "quick takes don't replace each other (files kept)", files);
 
         // The sensor settings survive a round trip as text.
         auto other = std::make_unique<Rig>();

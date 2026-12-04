@@ -671,6 +671,7 @@ void WorkshopPage::refreshGoalControls()
 
 void WorkshopPage::instrumentChanged()
 {
+    ++playedGeneration;  // A measurement or tuning still running is for the old instrument
     playedValid = false;
     dirty = true;
     countdown = 9;  // Once the sliders have been still for a moment (0.3 s)
@@ -779,20 +780,27 @@ void WorkshopPage::tuneHoles()
     tuning = true;
     tuneButton.setEnabled (false);
     status.setText ("Tuning to the played pitch (playing every note)...", juce::dontSendNotification);
-    ++playedGeneration;  // A measurement still running is for the old holes
+    const int generation = ++playedGeneration;  // A measurement still running is for the old holes
     const double hz = instrument.lowestNoteHz();
-    worker.addJob ([this, hz, g = instrument.getGeometry(), voicing = audio.whistleModel.getVoicing(), cross = crossButton.getToggleState(),
+    worker.addJob ([this, generation, hz, g = instrument.getGeometry(), voicing = audio.whistleModel.getVoicing(), cross = crossButton.getToggleState(),
                     head = headButton.getToggleState(), weakAlive = std::weak_ptr<bool> (alive)]
     {
         auto tuned = g;
         std::vector<whistle::PlayedNote> notes;
         const bool ok = whistle::tuneToPlayed (tuned, voicing, hz, cross, head, 3, &notes);
-        juce::MessageManager::callAsync ([this, hz, before = g, tuned, measured = std::move (notes), ok, weakAlive]
+        juce::MessageManager::callAsync ([this, generation, hz, before = g, tuned, measured = std::move (notes), ok, weakAlive]
         {
             if (weakAlive.lock() == nullptr)
                 return;
             tuning = false;
             tuneButton.setEnabled (true);
+            if (generation != playedGeneration)
+            {
+                // The instrument was edited (or another chosen) while tuning: keep that, drop this result.
+                status.setText ("The instrument changed while tuning: press Tune holes again", juce::dontSendNotification);
+                status.setTooltip ({});
+                return;
+            }
             if (! ok)
             {
                 status.setText ("Couldn't tune, even with other hole sizes: try another key or bore length", juce::dontSendNotification);
