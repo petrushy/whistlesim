@@ -1,6 +1,8 @@
 #include "StreamCore.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 void StreamCore::handleSysEx (const uint8_t* data, size_t size, double nowMs, const void* source)
 {
@@ -45,15 +47,31 @@ void StreamCore::acceptBatch (const uint8_t* data, size_t size, double nowMs)
     const auto frames = warbl::decodeBatch (data, size);
     if (frames.empty())
         return;
+    int seqBefore = -1;
     {
         const whistle::SpinLock::ScopedLock lock (statsLock);
-        stats.framesPerBatch += 0.05 * ((double) frames.size() - stats.framesPerBatch);
-        if (lastBatchMs > 0.0 && nowMs - lastBatchMs < 200.0)
-            stats.batchIntervalMs += 0.05 * ((nowMs - lastBatchMs) - stats.batchIntervalMs);
-        lastBatchMs = nowMs;
+        seqBefore = lastSeq;
     }
     for (const auto& f : frames)
         acceptFrame (f, nowMs, true);
+
+    // The time between this batch and the previous one on WARBL's clock, from each batch's last sample (whose
+    // timestamp is exact; the others are interpolated). Only when no frames were lost between them.
+    const whistle::SpinLock::ScopedLock lock (statsLock);
+    stats.framesPerBatch += 0.05 * ((double) frames.size() - stats.framesPerBatch);
+    const bool follows = seqBefore >= 0 && ((frames.front().seq - seqBefore) & ((1 << warbl::kSeqBits) - 1)) == 1;
+    const double gap = lastDeviceMs - lastBatchDeviceMs;
+    if (follows && lastBatchDeviceMs >= 0.0 && gap > 0.0 && gap < 200.0)
+    {
+        batchGaps[batchGapNext] = gap;
+        batchGapNext = (batchGapNext + 1) % batchGaps.size();
+        batchGapCount = std::min (batchGapCount + 1, batchGaps.size());
+        auto recent = batchGaps;
+        const auto middle = recent.begin() + (std::ptrdiff_t) (batchGapCount / 2);
+        std::nth_element (recent.begin(), middle, recent.begin() + (std::ptrdiff_t) batchGapCount);
+        stats.batchIntervalMs = *middle;
+    }
+    lastBatchDeviceMs = lastDeviceMs;
 }
 
 void StreamCore::setSimulating (bool shouldSimulate)
@@ -116,6 +134,8 @@ void StreamCore::acceptFrame (const warbl::SensorFrame& frame, double nowMs, boo
         windowStartMs = rateWindowStartMs = nowMs;
         rateWindowFrames = 0;
         lastDeviceMs = -1.0;
+        lastBatchDeviceMs = -1.0;
+        batchGapCount = batchGapNext = 0;
         rateWindowLoopSumMs = rateWindowLoopMaxMs = 0.0;
         rateWindowLoops = 0;
         timestampUnwrapper.reset();
@@ -217,4 +237,19 @@ StreamCore::Stats StreamCore::getStats() const
 void StreamCore::resetStats()
 {
     resetRequested = true;
+}
+
+std::string StreamCore::transportSummary (const Stats& s, bool arriving)
+{
+    if (! arriving)
+        return {};
+    char text[160];
+    if (! s.bluetooth)
+        std::snprintf (text, sizeof (text), "USB: %.0f frames a second", s.framesPerSecond);
+    else if (s.batchIntervalMs <= 0.0)
+        std::snprintf (text, sizeof (text), "Bluetooth: measuring the time between batches");
+    else
+        std::snprintf (text, sizeof (text), "Bluetooth: a batch every %.1f ms on WARBL's clock (median), %.1f samples each",
+                       s.batchIntervalMs, s.framesPerBatch);
+    return text;
 }

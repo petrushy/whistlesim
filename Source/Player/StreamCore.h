@@ -14,6 +14,7 @@
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <string>
 #include <vector>
 
 // A frame plus when it reached the app.
@@ -68,7 +69,10 @@ public:
         double freshHoles = 0.0;            // Share of recent frames with a new tone hole reading (WARBL's ATmega kept up)
         uint64_t rejectedHoleReadings = 0;  // Garbled tone hole transfers WARBL caught (see SensorFrame::holesRejected)
         bool bluetooth = false;             // The recent frames came in Bluetooth batches
-        double framesPerBatch = 0.0, batchIntervalMs = 0.0;  // Smoothed
+        // Bluetooth: samples per batch (smoothed), and WARBL's time from one batch to the next (the median of the
+        // last 64, on WARBL's clock). WARBL sends a batch once per BLE connection interval, so this shows the
+        // interval: about 7.5 or 15 ms, a little longer as WARBL sends on its next loop after the interval is up.
+        double framesPerBatch = 0.0, batchIntervalMs = 0.0;
         std::array<uint32_t, kHistogramBins> histogram {};
         uint32_t histogramOverflow = 0;
         // WARBL's loop period, from its timestamps between consecutive frames over the last 0.5 s: the mean and the
@@ -83,6 +87,10 @@ public:
     Stats getStats() const;
     void resetStats();
 
+    // How the frames come, in a line for the Sensors page: over Bluetooth WARBL's time between batches and the
+    // samples in each, over USB the frame rate. Empty when no frames are arriving.
+    static std::string transportSummary (const Stats&, bool arriving);
+
 private:
     void acceptFrame (const warbl::SensorFrame&, double nowMs, bool batched = false);
     void acceptBatch (const uint8_t* data, size_t size, double nowMs);
@@ -94,7 +102,9 @@ private:
 
     std::atomic<const void*> streamingSource { nullptr };
     std::vector<warbl::SensorFrame> simulatedBatch;  // Simulator timer thread only
-    double lastBatchMs = 0.0;
+    double lastBatchDeviceMs = -1.0;           // The previous batch's last sample, on WARBL's clock (MIDI thread)
+    std::array<double, 64> batchGaps {};       // Recent times between batches (under statsLock)
+    size_t batchGapCount = 0, batchGapNext = 0;
 
     // Written only on the MIDI thread (statistics are copied under a lock that is held only briefly).
     warbl::Unwrapper timestampUnwrapper { warbl::kTimestampBits };
