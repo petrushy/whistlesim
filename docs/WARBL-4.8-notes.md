@@ -6,6 +6,8 @@ Points found while porting WhistleSim to the sensor stream in the WARBL2 4.8 bet
 
 The wire layouts in the spec match the firmware source: the USB frame (39 bytes), the BLE batch (sizes as in the table), STREAM_INFO (62 bytes), the commands, and the renewal timeout.
 
+**Status on 2026-12-04:** firmware 4.8.2 is released (2026-12-03, the first release with the stream) and plays with WhistleSim over USB. It includes the Bluetooth pause during a USB stream (#44) and the fix for a Mac also paired over Bluetooth (#46). The lower-holes pattern (#45) is merged; the Bluetooth on/off setting (#43) is still open.
+
 **Status on 2026-11-24** (upstream main at 70edb66, firmware 4.8.1):
 
 - Point 1 (covered thresholds): still open; the spec's section 9 still says "relative to baseline".
