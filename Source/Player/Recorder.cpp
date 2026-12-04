@@ -62,7 +62,17 @@ bool Recorder::start (const std::string& folder, double sampleRate, const std::v
     folderPath = folder;
     std::error_code error;
     std::filesystem::create_directories (utf8Path (folder), error);
-    baseName = localTime ("%Y-%m-%d %H.%M.%S");
+    // Named by the second it starts; a second take in the same second gets " 2", " 3", ... rather than replacing it.
+    const auto stamp = localTime ("%Y-%m-%d %H.%M.%S");
+    baseName = stamp;
+    for (int n = 2; n < 1000; ++n)
+    {
+        const auto taken = utf8Path (folder) / utf8Path (baseName);
+        if (! std::filesystem::exists (std::filesystem::path (taken).concat (".wav"), error)
+            && ! std::filesystem::exists (std::filesystem::path (taken).concat (".csv"), error))
+            break;
+        baseName = stamp + " " + std::to_string (n);
+    }
     const auto base = utf8Path (folder) / utf8Path (baseName);
 
     wav.open (std::filesystem::path (base).concat (".wav"), std::ios::binary | std::ios::trunc);
