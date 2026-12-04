@@ -25,14 +25,15 @@
   <h1>Compatibility</h1>
 
   <h2>WARBL firmware</h2>
-  <p>WhistleSim supports only the official WARBL2 firmware, version 4.8 or later, from <a href="https://warbl.xyz">warbl.xyz</a> and the <a href="https://github.com/amowry/WARBL2/releases">WARBL2 releases</a>. Until 4.8 is among the releases it is in beta, and its firmware file is in the <a href="https://github.com/amowry/WARBL2/tree/main/warbl2_firmware/build/adafruit.nrf52.warbl2">WARBL2 repository</a>.</p>
+  <p>WhistleSim supports only the official WARBL2 firmware, version 4.8 or later, from <a href="https://warbl.xyz">warbl.xyz</a> and the <a href="https://github.com/amowry/WARBL2/releases">WARBL2 releases</a>. The first release with the stream is 4.8.2 (December 2026).</p>
   <div class="table-scroll">
     <table>
       <thead>
         <tr><th>WARBL2 firmware</th><th>Works with WhistleSim</th><th>USB</th><th>Bluetooth</th></tr>
       </thead>
       <tbody>
-        <tr><td>4.8 or later</td><td>0.4.0 or later</td><td>About 500 frames/s (333 with a Bluetooth connection also open)</td><td>Yes, in batches every 7.5–15 ms</td></tr>
+        <tr><td>4.8.2 or later</td><td>0.5.0 or later (0.4.0 also works; see Known issues)</td><td>About 500 frames/s</td><td>Yes, in batches every 7.5–15 ms</td></tr>
+        <tr><td>4.8 beta builds</td><td>Yes, but update to 4.8.2</td><td>About 500 frames/s; early builds 333 with a Bluetooth connection also open</td><td>Yes</td></tr>
         <tr><td>4.7 or earlier</td><td>No: these have no sensor stream</td><td>–</td><td>–</td></tr>
       </tbody>
     </table>
@@ -56,8 +57,8 @@
 
   <h2 id="known-issues">Known issues</h2>
   <ul>
-    <li><strong>A Mac that is also paired with WARBL over Bluetooth gets only about 10 frames/s over USB</strong> with firmware 4.8 and WhistleSim 0.4.0, because 0.4.0 sends the stream commands over both connections and WARBL then streams over Bluetooth. Fixed in WhistleSim 0.5.0, which sends them only over USB when WARBL is on a cable. The firmware has been fixed too (<a href="https://github.com/amowry/WARBL2/pull/46">amowry/WARBL2#46</a>), in the version after 4.8. With WhistleSim 0.4.0 and firmware 4.8, disconnect WARBL's Bluetooth on the Mac while playing over USB.</li>
-    <li><strong>Bluetooth keeps WARBL's loop at 3 ms</strong> while a Bluetooth connection is open, also when streaming over USB. It still plays well, with about 1 ms more delay.</li>
+    <li><strong>A Mac that is also paired with WARBL over Bluetooth gets only about 10 frames/s over USB</strong> with firmware 4.8 and WhistleSim 0.4.0, because 0.4.0 sends the stream commands over both connections and WARBL then streams over Bluetooth. Fixed in WhistleSim 0.5.0, which sends them only over USB when WARBL is on a cable. Firmware 4.8.2 fixes it too (<a href="https://github.com/amowry/WARBL2/pull/46">amowry/WARBL2#46</a>). With WhistleSim 0.4.0 and a 4.8 beta build, disconnect WARBL's Bluetooth on the Mac while playing over USB.</li>
+    <li><strong>Streaming over USB pauses WARBL's Bluetooth</strong> (firmware 4.8.2): WARBL drops any Bluetooth connection and stops advertising while the stream runs, so its loop stays at 2 ms. Bluetooth comes back when WhistleSim stops the stream or quits. Streaming over Bluetooth runs the loop at 3 ms, with about 1 ms more delay.</li>
   </ul>
 </main>
 

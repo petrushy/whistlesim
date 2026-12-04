@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Getting started · WhistleSim</title>
-<meta name="description" content="Install WhistleSim, update WARBL2 to firmware 4.8 and start playing.">
+<meta name="description" content="Install WhistleSim, update WARBL2 to firmware 4.8.2 and start playing.">
 <link rel="icon" href="img/icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -40,14 +40,14 @@
       <p>Switch on <strong>Simulate WARBL</strong> in the app. A scripted player plays a scale with breath swells, through the same path as the real stream. Or press <strong>Play scale</strong> (or the space bar) to hear the current instrument play its own scale. If you hear sound, the audio side works.</p>
     </li>
     <li>
-      <h3>Update WARBL2 to firmware 4.8 or later</h3>
-      <p>The sensor stream WhistleSim needs is part of the official WARBL2 firmware from version 4.8. Update as for any WARBL firmware update; see <a href="https://warbl.xyz">warbl.xyz</a> and the <a href="https://github.com/amowry/WARBL2/releases">WARBL2 releases</a>. Until 4.8 is among the releases it is in beta, and its firmware file is in the <a href="https://github.com/amowry/WARBL2/tree/main/warbl2_firmware/build/adafruit.nrf52.warbl2">WARBL2 repository</a>. WARBL's MIDI playing works as before; the stream only runs while WhistleSim asks for it.</p>
+      <h3>Update WARBL2 to firmware 4.8.2 or later</h3>
+      <p>The sensor stream WhistleSim needs is part of the official WARBL2 firmware from version 4.8; the first release with it is 4.8.2. Download the firmware file (<code>WARBL2_firmware_4.8.2.uf2</code>) from the <a href="https://github.com/amowry/WARBL2/releases">WARBL2 releases</a> and update as for any WARBL firmware update (see <a href="https://warbl.xyz">warbl.xyz</a>). WARBL's MIDI playing works as before; the stream only runs while WhistleSim asks for it.</p>
     </li>
     <li>
       <h3>Connect and start the stream</h3>
       <p>Plug WARBL into the computer with a USB cable, then switch off <strong>Simulate WARBL</strong> and tick <strong>Stream</strong>. Press <strong>Request info</strong>, and the Monitor tab should show:</p>
       <ul>
-        <li>"Firmware 4.8" (or later) and "loop 2 ms"</li>
+        <li>"Firmware 4.8" (or later; 4.8.2 shows as 4.8) and "loop 2 ms"</li>
         <li>about 500 frames/s and no lost frames</li>
         <li>"new hole readings in ~100 % of frames"</li>
       </ul>
@@ -76,7 +76,7 @@
   <h2 id="if-something-doesnt-work">If something doesn't work</h2>
   <ul>
     <li><strong>No WARBL found:</strong> check the cable carries data (some charge only), and that no other app holds WARBL's port exclusively (on Windows, close the Config Tool and other MIDI apps).</li>
-    <li><strong>WARBL found, but no frames:</strong> the firmware is older than 4.8. Update it (step 3).</li>
+    <li><strong>WARBL found, but no frames:</strong> the firmware is older than 4.8. Update it to 4.8.2 or later (step 3).</li>
     <li><strong>Few frames/s over USB on a Mac:</strong> see the <a href="compatibility.html#known-issues">known issues</a>.</li>
     <li>Anything else: <a href="support.html">Support</a>.</li>
   </ul>
