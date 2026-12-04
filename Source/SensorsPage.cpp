@@ -80,9 +80,8 @@ void CurveView::paint (juce::Graphics& g)
 }
 
 //==============================================================================
-SensorsPage::SensorsPage (AudioEngine& a, StreamReceiver& r) : audio (a), receiver (r)
+SensorsPage::SensorsPage (AudioEngine& a) : audio (a)
 {
-    addAndMakeVisible (transportInfo);
     for (auto* l : { &breathTitle, &holeTitle, &tiltTitle, &thumbTitle })
     {
         l->setColour (juce::Label::textColourId, accent);
@@ -308,15 +307,6 @@ void SensorsPage::timerCallback()
     }
     tiltInfo.setText (tiltNowText, juce::dontSendNotification);
 
-    const auto stats = receiver.getStats();
-    const double nowMs = juce::Time::getMillisecondCounterHiRes();
-    if (stats.frames != framesSeen)
-    {
-        framesSeen = stats.frames;
-        lastFrameMs = nowMs;
-    }
-    transportInfo.setText (StreamCore::transportSummary (stats, nowMs - lastFrameMs < 500.0), juce::dontSendNotification);
-
     {
         const float coverage = audio.measuredCoverage[0].load();
         const float open = 1.0f - std::clamp (audio.holeClosedness (0, coverage), 0.0f, 1.0f);
@@ -343,8 +333,6 @@ void SensorsPage::paint (juce::Graphics& g)
 void SensorsPage::resized()
 {
     auto area = getLocalBounds().reduced (10);
-    transportInfo.setBounds (area.removeFromBottom (22));
-    area.removeFromBottom (4);
     auto left = area.removeFromLeft (area.getWidth() / 2).withTrimmedRight (8);
     auto right = area.withTrimmedLeft (8);
 

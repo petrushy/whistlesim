@@ -35,7 +35,7 @@ private:
 class SensorsPage : public juce::Component, private juce::Timer
 {
 public:
-    SensorsPage (AudioEngine&, StreamReceiver&);
+    explicit SensorsPage (AudioEngine&);
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -54,10 +54,6 @@ private:
     void timerCallback() override;
 
     AudioEngine& audio;
-    StreamReceiver& receiver;
-    juce::Label transportInfo;  // How the frames come (USB, or Bluetooth with its batch interval)
-    uint64_t framesSeen = 0;
-    double lastFrameMs = 0.0;
 
     juce::Label breathTitle { {}, "Breath" }, holeTitle { {}, "Tone holes" }, breathInfo, holeInfo;
     CurveView breathCurve { "Measured pressure (Pa)", "Breath to the model (Pa)" };
