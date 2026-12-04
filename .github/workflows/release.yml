@@ -122,8 +122,9 @@ jobs:
         run: |
           cat > notes.md <<'EOF'
           **macOS** (12 or newer, Apple silicon and Intel): unzip and move WhistleSim.app to Applications. It isn't
-          notarized, so the first time, right-click it and choose **Open** (or allow it in System Settings → Privacy &
-          Security).
+          notarized, so macOS blocks the first launch. On macOS 15 or newer, open it once and close the warning, then
+          click **Open Anyway** in System Settings → Privacy & Security. On macOS 12-14, right-click it and choose
+          **Open**.
 
           **Windows** (10 or newer, x64): unzip and run WhistleSim.exe. It isn't signed, so SmartScreen may warn: choose
           **More info → Run anyway**. For low latency use an ASIO interface or WASAPI exclusive mode.
