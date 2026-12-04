@@ -292,6 +292,7 @@ MonitorPage::~MonitorPage()
 
 void MonitorPage::tryConnect()
 {
+    infoLabel.setText ({}, juce::dontSendNotification);  // Asked for again: not shown from an earlier connection
     if (receiver.connect())
     {
         statusLabel.setText ("Ports: " + receiver.getPortNames(), juce::dontSendNotification);
@@ -303,6 +304,27 @@ void MonitorPage::tryConnect()
     {
         statusLabel.setText ("WARBL not found (connect it with a USB cable, or use Simulate WARBL)", juce::dontSendNotification);
     }
+}
+
+// Where playing stands: WARBL not found, found but no sensor frames, playing (or simulated); and the audio if stopped.
+juce::String MonitorPage::connectionStatus (bool framesArriving) const
+{
+    juce::String status;
+    const auto streamingPort = receiver.getStreamingPortName();
+    if (receiver.isSimulating())
+        status = "Simulated WARBL";
+    else if (! receiver.isConnected())
+        status = "WARBL not found (connect it with a USB cable, or use Simulate WARBL)";
+    else if (framesArriving && streamingPort.isNotEmpty())
+        status = "Playing from: " + streamingPort;
+    else if (! streamButton.getToggleState())
+        status = "WARBL found (" + receiver.getPortNames() + "): Stream is off";
+    else
+        status = "WARBL found (" + receiver.getPortNames() + "), waiting for its sensors: if nothing comes, check that it has firmware 4.8 or later";
+    auto* device = audio.deviceManager.getCurrentAudioDevice();
+    if (device == nullptr || ! device->isPlaying())
+        status += "   |   Audio stopped: choose an output in Audio settings";
+    return status;
 }
 
 void MonitorPage::applyStreamSettings()
@@ -396,17 +418,23 @@ void MonitorPage::timerCallback()
             history.pop_front();
     }
 
-    const auto streamingPort = receiver.getStreamingPortName();
-    if (streamingPort.isNotEmpty())
-        statusLabel.setText ("Streaming from: " + streamingPort, juce::dontSendNotification);
+    const auto stats = receiver.getStats();
+    const double nowMs = juce::Time::getMillisecondCounterHiRes();
+    if (stats.frames != framesSeen)
+    {
+        framesSeen = stats.frames;
+        lastFrameMs = nowMs;
+    }
+    const bool arriving = nowMs - lastFrameMs < 500.0;
     if (audio.recorder.isRecording())
         statusLabel.setText ("Recording " + juce::String (audio.recorder.getSeconds(), 0) + " s", juce::dontSendNotification);
-    else if (juce::Time::getMillisecondCounterHiRes() < recordingMessageUntilMs)
+    else if (nowMs < recordingMessageUntilMs)
         statusLabel.setText (recordingMessage, juce::dontSendNotification);
+    else
+        statusLabel.setText (connectionStatus (arriving), juce::dontSendNotification);
 
-    const auto stats = receiver.getStats();
     timingView.update (stats);
-    statsLabel.setText (juce::String (stats.framesPerSecond, 0) + " frames/s   loop " + juce::String (stats.loopMs, 2) + " ms (max "
+    statsLabel.setText (juce::String (arriving ? stats.framesPerSecond : 0.0, 0) + " frames/s   loop " + juce::String (stats.loopMs, 2) + " ms (max "
                             + juce::String (stats.loopMaxMs, 1) + ")   lost " + juce::String (stats.lostFrames)
                             + "   new hole readings in " + juce::String (juce::roundToInt (stats.freshHoles * 100.0)) + " % of frames"
                             + "   hole jumps held back " + juce::String ((juce::int64) audio.heldHoleJumps.load())
