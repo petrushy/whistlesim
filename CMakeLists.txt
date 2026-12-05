@@ -51,6 +51,7 @@ target_include_directories(WhistleSim PRIVATE Source)
 target_compile_definitions(WhistleSim PRIVATE
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
+    JUCE_ASIO=1  # Windows only: low-latency ASIO drivers (e.g. ASIO4ALL); JUCE bundles the GPLv3 ASIO SDK
     JUCE_APPLICATION_NAME_STRING="$<TARGET_PROPERTY:WhistleSim,JUCE_PRODUCT_NAME>"
     JUCE_APPLICATION_VERSION_STRING="$<TARGET_PROPERTY:WhistleSim,JUCE_VERSION>")
 
