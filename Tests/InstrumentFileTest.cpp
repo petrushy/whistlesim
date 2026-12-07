@@ -50,6 +50,7 @@ int main()
         in.voicing.jetLowReynolds = 1050.0f;
         in.voicing.jetFlatAbove = 0.9f;
         in.voicing.jetFlatTop = 2.75f;
+        in.voicing.jetFlatBelow = 0.6f;
 
         std::string error;
         const auto out = fromJson (toJson (in), error);
@@ -91,6 +92,7 @@ int main()
                && near (out->voicing.vortexLoss, 0.45f) && near (out->voicing.attackChiff, 2.5f)
                && near (out->voicing.fingerGapDamping, 0.8f));
         CHECK (near (out->voicing.jetBend, 7.5f) && near (out->voicing.breathCurve, 1.45f));
+        CHECK (near (out->voicing.jetFlatBelow, 0.6f));
         CHECK (near (out->voicing.jetLowReynolds, 1050.0f) && near (out->voicing.jetFlatAbove, 0.9f) && near (out->voicing.jetFlatTop, 2.75f));
     }
 
