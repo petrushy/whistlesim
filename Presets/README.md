@@ -114,3 +114,25 @@ Where each comes from, and how its voicing was found:
 Every preset plays at about the loudness of the measured Golden, −14.6 dBFS over its test scale (WhistleCheck
 scale), through its output gain. A finger landing pushes air in (finger tap) and knocks the body, whose resonance is
 set by material (first guesses until measured: wood low and short, thin metal higher and ringing).
+
+## Scaling a whistle to another key
+
+`tools/scale_whistle.py <source.whistle> B4 [A4 G4 ...] [--out <dir>]` makes an instrument in another key from one
+that plays well, and keeps how it plays:
+
+1. **Everything grows alike**, by r = f(source's lowest note) / f(new lowest note): the bore (length, diameters,
+   wall, head section), the holes (positions and diameters) and the fipple (windway height and length, window length
+   and width, edge offset). The jet's Strouhal number f·h/U is then the same at the same blowing pressure: each note
+   speaks and breaks at the same breath, so the voicing and a breath learned in the Tuning workshop carry over as they
+   are.
+2. **The body's knock** (`bodyPitch_Hz`) is divided by r: a bigger body rings lower.
+3. **The tuning goal stays**, with `lowestNote` set to the new key (leave `chartTranspose` alone; the app sets the
+   key through `lowestNote` too).
+4. **Retune to the played pitch** with `WhistleCheck playtune <file> lowest=<Hz>`. Losses and the window's end
+   correction don't scale exactly, so a scaled whistle is ~10–14 c rms off at first; the script writes the bore
+   length, head section and holes the tuner finds back into the file.
+
+Done on 2026-11-24 from a well-tuned wooden high D (5.6 c rms played) to B4, A4, G4 and F4: all came out at 5.4–5.5 c
+rms, with each note at the same pressures as the D. The sizes stay close to real whistles (low F: 21 mm bore,
+441 mm long; B: 14.9 mm, 311 mm), though full scaling makes a low whistle's holes larger than usual (12–15 mm on the
+low F). This is how the alto and tenor recorders were made from the soprano.
