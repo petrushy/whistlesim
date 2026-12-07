@@ -1,0 +1,79 @@
+{
+  "variants": [
+    {
+      "id": "baseline",
+      "preset": "../../Presets/11 D whistle Golden (measured) real pressure and breaks.whistle",
+      "hypothesis": "Measured geometry with the current real-pressure voicing"
+    },
+    {
+      "id": "no-high-jet-gain",
+      "preset": "../../Presets/11 D whistle Golden (measured) real pressure and breaks.whistle",
+      "overrides": {"flat": 0},
+      "hypothesis": "Removing the extra high-frequency jet gain weakens the upper registers"
+    },
+    {
+      "id": "no-low-reynolds-cut",
+      "preset": "../../Presets/11 D whistle Golden (measured) real pressure and breaks.whistle",
+      "overrides": {"lowre": 0},
+      "hypothesis": "Removing the low-Reynolds gain reduction helps early excitation and may cause premature speaking or breaks"
+    },
+    {
+      "id": "no-windway-inertia",
+      "preset": "../../Presets/11 D whistle Golden (measured) real pressure and breaks.whistle",
+      "overrides": {"mass": 0},
+      "hypothesis": "Windway inertia accounts for the slower attack at the same measured mouth pressure"
+    },
+    {
+      "id": "attack-chiff",
+      "preset": "../../Presets/11 D whistle Golden (measured) real pressure and breaks.whistle",
+      "overrides": {"chiff": 3},
+      "hypothesis": "An existing starting-jet noise term can recover chiff and may seed a quicker attack"
+    },
+    {
+      "id": "stability-jet",
+      "preset": "../../Presets/11 D whistle Golden (measured) real pressure and breaks.whistle",
+      "overrides": {"jet": 1},
+      "hypothesis": "The existing dispersive stability-theory jet predicts register behavior on the same geometry and pressure without refitting"
+    },
+    {
+      "id": "pressure-dependent-edge",
+      "preset": "../../Presets/11 D whistle Golden (measured) real pressure and breaks.whistle",
+      "overrides": {
+        "bend": 0,
+        "edgesweep": 0.18
+      },
+      "hypothesis": "Increasing effective jet offset across the breath range may improve harmonic dynamics while preserving register behavior"
+    }
+  ],
+  "takes": [
+    {
+      "id": "ramps",
+      "role": "sustained behavior",
+      "wav": "Golden-pressure-5-sweeps-and-scale-RODE.wav",
+      "pressure": "Golden-pressure-5-sweeps-and-scale-WARBL.csv",
+      "breath_ms": 20,
+      "spans": [
+        {"id": "d-ramp", "kind": "ramp", "fingering": "xxxxxx", "start_s": 19.65, "end_s": 37.20},
+        {"id": "g-ramp", "kind": "ramp", "fingering": "xxxooo", "start_s": 41.65, "end_s": 55.90},
+        {"id": "b-ramp", "kind": "ramp", "fingering": "xooooo", "start_s": 62.90, "end_s": 73.90},
+        {"id": "e-ramp", "kind": "ramp", "fingering": "xxxxxo", "start_s": 80.75, "end_s": 95.95},
+        {"id": "g-release", "kind": "release", "fingering": "xxxooo", "start_s": 123.00, "end_s": 125.40}
+      ]
+    },
+    {
+      "id": "attacks",
+      "role": "separate transient take",
+      "wav": "Golden-pressure-7-attacks-RODE.wav",
+      "pressure": "Golden-pressure-7-attacks-WARBL.csv",
+      "spans": [
+        {"id": "d-sharp-1", "kind": "attack", "fingering": "xxxxxx", "start_s": 16.31, "end_s": 16.98},
+        {"id": "d-sharp-2", "kind": "attack", "fingering": "xxxxxx", "start_s": 19.38, "end_s": 20.25},
+        {"id": "e-soft", "kind": "attack", "fingering": "xxxxxo", "start_s": 32.80, "end_s": 34.30},
+        {"id": "e-sharp", "kind": "attack", "fingering": "xxxxxo", "start_s": 38.98, "end_s": 40.47},
+        {"id": "fsharp-sharp", "kind": "attack", "fingering": "xxxxoo", "start_s": 52.39, "end_s": 53.89},
+        {"id": "g-sharp", "kind": "attack", "fingering": "xxxooo", "start_s": 70.24, "end_s": 71.73},
+        {"id": "upper-e-sharp", "kind": "attack", "fingering": "xxxxxo", "start_s": 119.90, "end_s": 121.40}
+      ]
+    }
+  ]
+}

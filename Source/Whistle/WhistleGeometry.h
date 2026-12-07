@@ -288,6 +288,9 @@ struct Voicing
     // notes still start at a soft breath. 0 = none.
     // A fitted law: what bends a real whistle's jet, and by how much, has not been measured.
     float jetBend = 0.0f;
+    // Experimental extra offset at strong breath (mm). The shift grows between 0.62 and 1.04 times the
+    // reference jet speed. It represents a change in where the jet meets the edge, with the geometry fixed.
+    float jetEdgeSweepMm = 0.0f;
     // How hard this instrument is blown, as a share of WARBL's breath response (Sensors tab): a recorder is blown
     // about half as hard as a whistle, but WARBL's mouthpiece feels the same for both. Only WARBL's breath is
     // scaled (not Play scale or playing from the screen, which give the model's own pressures).

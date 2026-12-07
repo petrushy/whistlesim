@@ -206,6 +206,7 @@ void WhistleModel::setVoicing (const Voicing& v)
     breathCurve = v.breathCurve;
     jetSpreading = v.jetSpreading;
     jetBend = v.jetBend;
+    jetEdgeSweepMm = v.jetEdgeSweepMm;
     const bool newTaps = v.jetModel == 1 && (jetModel.load() != 1 || std::abs (jetCutoff.load() - v.jetCutoff) > 1.0e-6f);
     jetModel = v.jetModel;
     jetThinning = v.jetThinning;
@@ -242,6 +243,7 @@ Voicing WhistleModel::getVoicing() const
     v.breathCurve = breathCurve.load();
     v.jetSpreading = jetSpreading.load();
     v.jetBend = jetBend.load();
+    v.jetEdgeSweepMm = jetEdgeSweepMm.load();
     v.jetModel = jetModel.load();
     v.jetThinning = jetThinning.load();
     v.jetLowReynolds = jetLowReynolds.load();
@@ -709,6 +711,12 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
         const float bendSpeed = std::max (speed, cfg.referenceJetSpeed);
         const float freeBend = bendPressure * cfg.windowLength * cfg.windowLength / (2.0f * rho * h * bendSpeed * bendSpeed);
         bend = jetHalfWidth * std::tanh (freeBend / jetHalfWidth);
+    }
+    const float sweepMm = jetEdgeSweepMm.load (std::memory_order_relaxed);
+    if (sweepMm != 0.0f)
+    {
+        const float fraction = limit (0.0f, 1.0f, (speed / cfg.referenceJetSpeed - 0.62f) / 0.42f);
+        bend += 0.001f * sweepMm * fraction;
     }
     const float edge = cfg.edgeOffset + current.edgeShift + bend;  // Where the jet's centre line meets the edge
     const float jetFlow = cfg.windowWidth * jetHalfWidth * jetSpeed * flowShare * std::tanh ((deflection - edge) / jetHalfWidth);

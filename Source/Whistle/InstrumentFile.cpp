@@ -190,6 +190,7 @@ json::Value toValue (const Instrument& instrument)
     set (voicing, "jetThinning", v.jetThinning);
     set (voicing, "jetCutoff", v.jetCutoff);
     set (voicing, "jetBend_Pa", v.jetBend);
+    set (voicing, "jetEdgeSweep_mm", v.jetEdgeSweepMm);
     set (voicing, "fingerTap", v.fingerTap);
     set (voicing, "fingerSoftness_ms", v.fingerSoftness);
     set (voicing, "bodyKnock", v.bodyKnock);
@@ -349,6 +350,7 @@ std::optional<Instrument> fromValue (const json::Value& root, std::string& error
     read (voicing, "jetFlatTop", instrument.voicing.jetFlatTop);
     read (voicing, "jetSpreading", instrument.voicing.jetSpreading);
     read (voicing, "jetBend_Pa", instrument.voicing.jetBend);
+    read (voicing, "jetEdgeSweep_mm", instrument.voicing.jetEdgeSweepMm);
     read (voicing, "fingerTap", instrument.voicing.fingerTap);
     read (voicing, "fingerSoftness_ms", instrument.voicing.fingerSoftness);
     read (voicing, "bodyKnock", instrument.voicing.bodyKnock);
