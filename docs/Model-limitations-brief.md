@@ -545,3 +545,31 @@ New clean recordings of the Golden high D (RODE, 24-bit, not clipped; the older 
 - **Jet flat below its band** (`jetFlatBelow`, committed, off by default; jet theory's response is flat at low ωh/U): on My Goldie 2 (with slow-jet growth 0, gain 0.7, convection 0.8, spreading 2, breath × 3.0) the harmonics rise +2 dB per doubling, first-octave levels within ~3 dB of the real ones, notes 95 %, no unsteady notes. But played, the vented high D (top hole open) fell onto its low resonance (~A#5) for 0.6 s and more after C natural (`replay` of the session `~/Downloads/WhistleSim recordings/2026-11-25 17.23.42`). Half strength keeps the fault (~0.4 s) and loses most of the brightening. Left off.
 - **Venting, by linear acoustics:** the model's tube matches `Acoustics` within 0.3 dB (`WhistleCheck passive`, which now prints each resonance's admittance peak): for the vented high D the low resonance (892 Hz) is only 2.7 dB weaker than D6 (1179 Hz), so any extra low-frequency gain tips it over. Real open holes lose energy to flow separation at their edges, growing with the air speed through the hole, which would damp the wrong mode (it drives air through the vent hole) and spare D6 (pressure node at the hole). Not modelled; noted, not pursued: venting is no problem in the presets, only with flat-below's extra gain.
 - **Still open:** the cause of the real whistle's brightening. Next candidates: sound from eddies shed at the edge growing with loudness, and breath noise (real +5 dB per doubling, the model's flat).
+
+## 14. Jet roll-up: saturation before the band-pass (2026-12-07)
+
+**Idea.** The jet's wave stops growing once it is about as wide as the jet (roll-up into vortices). `jetRollUp` (half-widths, 0 = off; WhistleCheck `rollup=`) spreads the growth over 4 steps across the window, each saturating softly (tanh) at that size, ahead of the band-pass, so the band-pass filters the harmonics the saturation makes. Small signals see the jet unchanged. Instrument page: "Jet roll-up", and a new "Soft-jet threshold (Reynolds)" slider for `jetLowReynolds`.
+
+**Measured on My Goldie 2 with the recorded breath × 2.4** (sweeps take 5, three-breath scale take 6, attacks take 7):
+
+| | My Goldie 2 | gain 2 + roll-up 1 | real Golden |
+|---|---|---|---|
+| Break up / return, D5 E5 G5 B5 (Pa) | 429/325, 538/416, 796/554, 1289/1013 | 506/312, 684/416, 952/520, 1444/983 | 560/345, 684/404, 952/494, 2006/1103 |
+| Error against the real break pressures | 1.26 | 0.66 | — |
+| H5–H8 per doubling of breath, 1st / 2nd octave (dB) | −5.7 / −3.1 | +3.9 / +3.1 | +4.3 / +5.3 |
+| Sharp attack rise, 1st / 2nd octave (ms) | 103 / 52 | 39 / 22 | 22 / 20 |
+| Right note on the recorded breath | 94–99 % | 96–98 % | — |
+
+- Roll-up alone (gain 0.96) changes nothing: each register in this model ends by fading out on its own (§11.2), so saturation can't move the breaks. The overlap needs the higher gain (§11.2 found that too, but with a far too bright tone); roll-up keeps the tone from turning square. Gain 2 alone: error 1.05 and H5–H8 still falling.
+- No more unsteady notes (stability.py), pitch ~6 c flatter (retune), level about the same.
+- All built-in presets with their own gain × 2 and roll-up 1 (`ranges`, unchanged otherwise): break/return 1.2 → 1.45–1.65 (low D 1.7 → 2.2–2.3), breaks 10–30 % later. But soft squeaks of the 2nd and 3rd registers at 80–270 Pa went from 0 to 14–24 per instrument.
+- **Played (2026-12-07):** too many overtones on soft notes, and the tone changed the wrong way with breath. Those were the squeaks: a slow jet with double gain drives the upper resonances. `jetLowReynolds` 1500 (Nagy et al. 2022: a low-Reynolds jet grows much less) removes them on My Goldie 2 D–B, keeps the registers (error 0.68) and starts notes a little firmer. Saved as "TEST My Goldie 2, roll-up 2 (soft jet, low-Re 1500)". The user's verdict so far: not much better overall. Not played on other presets in depth.
+- The real attacks' octave blip (§12.1) is still missing.
+
+**Nagy, Rucz & Szabó 2022** (README references) uses the same jet-drive chain, with growth from the Orr–Sommerfeld equation on the real jet profile. Leads for here:
+1. Growth depends strongly on the Reynolds number (peak μb 0.36 at Re 500, 0.58 at Re 2000; the growing band reaches St_b 0.8 and 1.1). That supports `jetLowReynolds` and `jetThinning`, and contradicts `slowJetGrowth` (extra growth for slow jets). Next: viscosity in `JetStability` (Orr–Sommerfeld) and the band-pass's centre and gain from it, replacing those three knobs.
+2. Their open-loop gain, eq. 30, picks the register: a `WhistleCheck loopgain` check with this jet and `Acoustics`' admittance.
+3. During an attack the pitch moves with the growth rate (−68 c on E4, +29 c on C5, within 100–150 ms): a check on the attack recordings.
+4. Their eq. 28 has δ_d with the span H, not h; probably a typo, kept as Verge's.
+
+**Open:** the user found the app slow with high latency today. Roll-up costs nothing measurable (0.22 s vs 0.23 s for the same render); coreaudiod was at ~90 % CPU and was restarted, but the latency stayed. Not yet found.

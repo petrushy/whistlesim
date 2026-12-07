@@ -51,6 +51,7 @@ int main()
         in.voicing.jetFlatAbove = 0.9f;
         in.voicing.jetFlatTop = 2.75f;
         in.voicing.jetFlatBelow = 0.6f;
+        in.voicing.jetRollUp = 1.25f;
 
         std::string error;
         const auto out = fromJson (toJson (in), error);
@@ -92,7 +93,7 @@ int main()
                && near (out->voicing.vortexLoss, 0.45f) && near (out->voicing.attackChiff, 2.5f)
                && near (out->voicing.fingerGapDamping, 0.8f));
         CHECK (near (out->voicing.jetBend, 7.5f) && near (out->voicing.breathCurve, 1.45f));
-        CHECK (near (out->voicing.jetFlatBelow, 0.6f));
+        CHECK (near (out->voicing.jetFlatBelow, 0.6f) && near (out->voicing.jetRollUp, 1.25f));
         CHECK (near (out->voicing.jetLowReynolds, 1050.0f) && near (out->voicing.jetFlatAbove, 0.9f) && near (out->voicing.jetFlatTop, 2.75f));
     }
 
@@ -124,6 +125,7 @@ int main()
             CHECK (near (partial->geometry.holes[3].position, presets().front().holes[3].position));
             CHECK (near (partial->voicing.jetBend, 0.0f));  // Files from before the jet bend play as they did
             CHECK (near (partial->voicing.jetFlatAbove, 0.0f) && near (partial->voicing.jetLowReynolds, 0.0f));  // ... and the flattened jet
+            CHECK (near (partial->voicing.jetRollUp, 0.0f));  // ... and the jet that grows without limit
         }
     }
 

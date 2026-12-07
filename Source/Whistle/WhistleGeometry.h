@@ -285,6 +285,13 @@ struct Voicing
     // the upper harmonics, falls; real whistles get brighter (Real-examples/Golden-pressure-5/-6: H5-H8 +4 to +5 dB
     // per doubling of breath, the band-pass jet -2 to -6). It replaces slowJetGrowth's boost of slow jets. 0 = off.
     float jetFlatBelow = 0.0f;
+    // The jet's wave stops growing once it is about as wide as the jet (it rolls up into vortices), wherever on its
+    // way across the window that happens; past that it only travels. This is the swing at the edge, in the jet's
+    // half-widths, at which it saturates. The growth (jetAmplification) is spread over kJetRollUpSteps steps across
+    // the window, each saturating softly at this size, ahead of the jet's band-pass: the band-pass filters the
+    // harmonics the saturation makes, so the loop can be strongly saturated (a loud register holds the other one
+    // down) while the swing at the edge stays nearly sinusoidal. Small signals see the jet unchanged. 0 = off.
+    float jetRollUp = 0.0f;
     float jetFlatTop = 0.0f;
     // A steady sideways push on the jet as it crosses the window, as the pressure difference across it that would
     // give it (Pa; positive bends the jet out of the pipe, which is the same as moving the edge further in). A thin

@@ -351,7 +351,7 @@ InstrumentPage::InstrumentPage (AudioEngine& a) : audio (a)
     addRow ("Jet wave speed (x jet speed)", 0.3, 0.9, 0.01, "", [&model] { return (double) model.jetConvection.load(); },
             [&model] (double v) { model.jetConvection = (float) v; }, false)
         .setTooltip ("How fast a disturbance travels along the jet, as a share of the jet's speed. It sets the delay across the window, which decides which register sounds at a given breath. Lower: a longer delay, so changing register takes more breath.");
-    addRow ("Jet gain", 0.5, 2.5, 0.01, "", [&model] { return (double) model.jetGain.load(); },
+    addRow ("Jet gain", 0.5, 4.0, 0.01, "", [&model] { return (double) model.jetGain.load(); },
             [&model] (double v) { model.jetGain = (float) v; }, false)
         .setTooltip ("How much the jet amplifies the sound's push on its way across the window (1 = the textbook growth). Higher: "
                      "the jet swings further across the edge, so the tone gets fuller and squarer, and notes speak more softly.");
@@ -367,6 +367,17 @@ InstrumentPage::InstrumentPage (AudioEngine& a) : audio (a)
                      "note gets less of the jet's push and darkens; with it the tone brightens with breath, as real whistles do. "
                      "Experimental: at high values a vented note (high D with the top hole open) can fall onto a lower note. "
                      "Usually with slow-jet growth at 0, which it replaces.");
+    addRow ("Jet roll-up", 0.0, 3.0, 0.01, "", [&model] { return (double) model.jetRollUp.load(); },
+            [&model] (double v) { model.jetRollUp = (float) v; }, false)
+        .setTooltip ("How far the jet's wave can swing at the edge (in jet half-widths) before it rolls up into vortices and "
+                     "stops growing. Lower: a loud register holds on longer before the other takes over, the tone stays "
+                     "purer and brightens as you blow harder; it is also quieter. Use with about twice the jet gain. "
+                     "Experimental. 0 = the jet grows without limit, as before.");
+    addRow ("Soft-jet threshold (Reynolds)", 0.0, 3000.0, 10.0, "", [&model] { return (double) model.jetLowReynolds.load(); },
+            [&model] (double v) { model.jetLowReynolds = (float) v; }, false)
+        .setTooltip ("A slow jet amplifies less than a fast one (its Reynolds number U h / nu is low). At this Reynolds number "
+                     "the jet keeps half its amplification, less below. Higher: soft notes start later and purer, and the "
+                     "upper registers can't squeak at a whisper. With roll-up and a high jet gain, about 1500. 0 = off.");
     // Up to 4: the Golden style uses 3.
     addRow ("Jet spreading", 0.0, 4.0, 0.01, "", [&model] { return (double) model.jetSpreading.load(); },
             [&model] (double v) { model.jetSpreading = (float) v; }, false)

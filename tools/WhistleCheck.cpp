@@ -251,6 +251,8 @@ static void jetVoicingArgs (int argc, char* argv[], int from, Voicing& v)
         if (arg.startsWith ("flat=")) v.jetFlatAbove = value;
         if (arg.startsWith ("flattop=")) v.jetFlatTop = value;
         if (arg.startsWith ("flatbelow=")) v.jetFlatBelow = value;  // Voicing::jetFlatBelow
+        if (arg.startsWith ("rollup=")) v.jetRollUp = value;  // Voicing::jetRollUp
+        if (arg.startsWith ("gainx=")) v.jetGain *= value;  // The instrument's own jet gain, times this
         if (arg.startsWith ("bend=")) v.jetBend = value;
         if (arg.startsWith ("tap=")) v.fingerTap = value;
         if (arg.startsWith ("soft=")) v.fingerSoftness = value;
@@ -3134,8 +3136,10 @@ int main (int argc, char* argv[])
     {
         const auto index = (size_t) (argc > 2 ? presetArg (argv[2]) : 0);
         auto g = presets()[index];
+        instrumentGeometryArg (argc, argv, 3, g);
         windwayArgs (argc, argv, 3, g);
         auto voicing = presetVoicing (index);
+        instrumentVoicingArg (argc, argv, 3, voicing);
         voicing.breathNoise = 0.0f;
         int which = 0;
         bool highHarmonics = false;
@@ -3653,8 +3657,10 @@ int main (int argc, char* argv[])
         // hundred Pa/s hold the low register longer (Terrien et al. 2015). Then back down at the same rate.
         const auto index = (size_t) (argc > 2 ? presetArg (argv[2]) : 0);
         auto g = presets()[index];
+        instrumentGeometryArg (argc, argv, 3, g);
         windwayArgs (argc, argv, 3, g);
         auto voicing = presetVoicing (index);
+        instrumentVoicingArg (argc, argv, 3, voicing);
         voicing.windwayMass = windwayMass;
         voicing.windwayFriction = windwayFriction;
         jetVoicingArgs (argc, argv, 3, voicing);
