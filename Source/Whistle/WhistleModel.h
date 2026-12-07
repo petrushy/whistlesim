@@ -93,6 +93,7 @@ public:
     std::atomic<float> jetFlatAbove { 0.0f };  // See Voicing
     std::atomic<float> jetFlatTop { 0.0f };  // See Voicing
     std::atomic<float> jetBend { 0.0f };  // See Voicing
+    std::atomic<float> jetEdgeSweepMm { 0.0f };
     std::atomic<float> fingerTap { 0.0f }, fingerSoftness { 4.0f }, bodyKnock { 0.0f }, bodyPitch { 1000.0f }, bodyRing { 15.0f };  // See Voicing
 
     // Sets all of the above that a Voicing holds, or reads them back.

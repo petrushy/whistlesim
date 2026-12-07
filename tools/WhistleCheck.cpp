@@ -24,6 +24,7 @@
 
 #include <cmath>
 #include <functional>
+#include <fstream>
 #include <cstdio>
 #include <string>
 
@@ -169,7 +170,14 @@ static void saveWavArg (int argc, char* argv[], const juce::String& name, const 
         file.deleteFile();
         std::unique_ptr<juce::OutputStream> stream = std::make_unique<juce::FileOutputStream> (file);
         juce::WavAudioFormat wav;
-        if (auto writer = wav.createWriterFor (stream, juce::AudioFormatWriterOptions().withSampleRate (rate).withNumChannels (1).withBitsPerSample (24)))
+        bool floating = false;
+        for (int j = 3; j < argc; ++j)
+            floating = floating || juce::String (argv[j]) == "floatwav=1";
+        using Format = juce::AudioFormatWriterOptions::SampleFormat;
+        const auto options = juce::AudioFormatWriterOptions().withSampleRate (rate).withNumChannels (1)
+                                 .withBitsPerSample (floating ? 32 : 24)
+                                 .withSampleFormat (floating ? Format::floatingPoint : Format::automatic);
+        if (auto writer = wav.createWriterFor (stream, options))
             writer->writeFromAudioSampleBuffer (buffer, 0, buffer.getNumSamples());
     }
 }
@@ -185,6 +193,22 @@ static int presetArg (const char* arg)
             return (int) i;
     std::printf ("No preset matches \"%s\"\n", arg);
     std::exit (1);
+}
+
+static std::optional<Instrument> instrumentArg (const char* arg)
+{
+    const auto text = juce::String::fromUTF8 (arg);
+    if (! text.endsWithIgnoreCase (".whistle"))
+    {
+        const auto index = (size_t) presetArg (arg);
+        return Instrument { presets()[index], presetVoicing (index) };
+    }
+    const auto file = juce::File::getCurrentWorkingDirectory().getChildFile (text);
+    std::string error;
+    auto instrument = fromJson (file.loadFileAsString().toStdString(), error);
+    if (! instrument)
+        std::fprintf (stderr, "Can't load %s: %s\n", arg, error.c_str());
+    return instrument;
 }
 
 using Complex = std::complex<double>;
@@ -210,6 +234,7 @@ static void jetVoicingArgs (int argc, char* argv[], int from, Voicing& v)
         if (arg.startsWith ("conv=")) v.jetConvection = value;
         if (arg.startsWith ("noise=")) v.breathNoise = value;
         if (arg.startsWith ("direct=")) v.directNoise = value;
+        if (arg.startsWith ("chiff=")) v.attackChiff = value;
         if (arg.startsWith ("gain=")) v.jetGain = value;
         if (arg.startsWith ("slow=")) v.slowJetGrowth = value;
         if (arg.startsWith ("stages=")) v.jetStages = (int) value;
@@ -221,6 +246,7 @@ static void jetVoicingArgs (int argc, char* argv[], int from, Voicing& v)
         if (arg.startsWith ("flat=")) v.jetFlatAbove = value;
         if (arg.startsWith ("flattop=")) v.jetFlatTop = value;
         if (arg.startsWith ("bend=")) v.jetBend = value;
+        if (arg.startsWith ("edgesweep=")) v.jetEdgeSweepMm = value;
         if (arg.startsWith ("tap=")) v.fingerTap = value;
         if (arg.startsWith ("soft=")) v.fingerSoftness = value;
         if (arg.startsWith ("knock=")) v.bodyKnock = value;
@@ -495,21 +521,9 @@ int main (int argc, char* argv[])
     if (mode == "played" || mode == "playtune")  // played [preset]: each note's pitch at the middle of its pressures; playtune: tune to that
     {
         // A preset, or a .whistle file (e.g. one of the player's presets).
-        const juce::File file (juce::File::getCurrentWorkingDirectory().getChildFile (argc > 2 ? argv[2] : ""));
-        std::optional<Instrument> loaded;
-        if (argc > 2 && juce::String (argv[2]).endsWith (".whistle"))
-        {
-            std::string error;
-            loaded = fromJson (file.loadFileAsString().toStdString(), error);
-            if (! loaded)
-            {
-                std::printf ("Can't load %s: %s\n", argv[2], error.c_str());
-                return 1;
-            }
-        }
-        const auto index = (size_t) (argc > 2 && ! loaded ? presetArg (argv[2]) : 0);
-        auto g = loaded ? loaded->geometry : presets()[index];
-        auto voicing = loaded ? loaded->voicing : presetVoicing (index);
+        auto instrument = instrumentArg (argc > 2 ? argv[2] : "0");
+        if (! instrument) return 1;
+        auto& [g, voicing] = *instrument;
         windwayArgs (argc, argv, 3, g);
         jetVoicingArgs (argc, argv, 3, voicing);
         for (int i = 3; i < argc; ++i)
@@ -986,12 +1000,26 @@ int main (int argc, char* argv[])
             std::printf ("swell <file.wav> <preset> [voicing options]   (or model:<note> instead of the file, e.g. model:G5)\n");
             return 1;
         }
-        const auto index = (size_t) presetArg (argv[3]);
-        auto g = presets()[index];
-        auto voicing = presetVoicing (index);
+        auto instrument = instrumentArg (argv[3]);
+        if (! instrument) return 1;
+        auto& [g, voicing] = *instrument;
         windwayArgs (argc, argv, 4, g);
         jetVoicingArgs (argc, argv, 4, voicing);
         voicing.vortexLoss *= vortexArg;
+        vortexArg = 1.0f;  // playGesture gets the already-scaled voicing
+        voicing.windwayMass *= windwayMass;
+        voicing.windwayFriction *= windwayFriction;
+        const auto options = juce::StringArray (argv + 4, argc - 4);
+        const auto option = [&] (const juce::String& prefix)
+        {
+            for (const auto& arg : options)
+                if (arg.startsWith (prefix)) return arg.substring (prefix.length());
+            return juce::String {};
+        };
+        const auto follow = option ("follow=");
+        const auto sync = option ("sync=");
+        const auto tracePath = option ("tracecsv=");
+        const auto candidatePath = option ("candidate=");
         const double lowest = lowestNote (g);
 
         struct Frame { double t = 0.0, level = -200.0, hz = 0.0, pressure = 0.0; std::array<double, 11> h {}; };
@@ -1140,65 +1168,69 @@ int main (int argc, char* argv[])
             recorded.assign (audio.getReadPointer (0), audio.getReadPointer (0) + audio.getNumSamples());
             recordingRate = reader->sampleRate;
 
-            // Coarse pitch every 20 ms: the strongest peak 200-2600 Hz, moved down an octave (or a fifth's worth)
-            // when that has a peak nearly as strong.
-            const auto coarse = [&]
+            if (follow.isEmpty())
             {
-                std::vector<Frame> out;
-                for (const auto& f : analyseFrames (recorded, recordingRate, 0.0, nullptr)) out.push_back (f);
-                return out;
-            }();
-            int order = 10;
-            while ((1 << order) < (int) (0.085 * recordingRate)) ++order;
-            const size_t n = (size_t) 1 << order, hop = (size_t) (0.02 * recordingRate);
-            juce::dsp::FFT fft (order);
-            std::vector<float> buffer (2 * n);
-            const double binHz = recordingRate / (double) n;
-            std::vector<double> pitch (coarse.size(), 0.0);
-            double loudest = -200.0;
-            for (const auto& f : coarse) loudest = std::max (loudest, f.level);
-            for (size_t i = 0; i < coarse.size(); ++i)
-            {
-                if (coarse[i].level < loudest - 45.0) continue;
-                std::fill (buffer.begin(), buffer.end(), 0.0f);
-                for (size_t k = 0; k < n; ++k)
-                    buffer[k] = recorded[i * hop + k] * (float) (0.5 - 0.5 * std::cos (2.0 * juce::MathConstants<double>::pi * (double) k / (double) n));
-                fft.performFrequencyOnlyForwardTransform (buffer.data());
-                auto mag = [&] (double hz) { double m = 0.0; for (int b = (int) (hz * 0.97 / binHz); b <= (int) (hz * 1.03 / binHz) + 1; ++b) m = std::max (m, (double) buffer[(size_t) b]); return m; };
-                int best = (int) (200.0 / binHz);
-                for (int b = best; b < (int) (2600.0 / binHz); ++b)
-                    if (buffer[(size_t) b] > buffer[(size_t) best]) best = b;
-                double hz = best * binHz;
-                for (int d : { 3, 2 })
-                    if (hz / d > 200.0 && mag (hz / d) > 0.25 * buffer[(size_t) best]) { hz /= d; break; }
-                pitch[i] = hz;
-            }
-            size_t i = 0;
-            while (i < pitch.size())
-            {
-                if (pitch[i] <= 0.0) { ++i; continue; }
-                size_t j = i + 1;
-                while (j < pitch.size() && pitch[j] > 0.0 && std::abs (1200.0 * std::log2 (pitch[j] / pitch[i])) < 150.0) ++j;
-                if ((double) (j - i) * 0.02 >= minSeconds)
+                // Coarse pitch every 20 ms: the strongest peak 200-2600 Hz, moved down an octave (or a fifth's worth)
+                // when that has a peak nearly as strong.
+                const auto coarse = [&]
                 {
-                    std::vector<double> run (pitch.begin() + (long) i, pitch.begin() + (long) j);
-                    std::sort (run.begin(), run.end());
-                    Swell s;
-                    s.hz = run[run.size() / 2];
-                    s.from = (double) i * 0.02;
-                    s.to = (double) j * 0.02;
-                    const size_t a = i * hop, b = std::min (recorded.size(), j * hop + n);
-                    s.frames = analyseFrames (std::vector<float> (recorded.begin() + (long) a, recorded.begin() + (long) b), recordingRate, s.hz, nullptr);
-                    for (auto& f : s.frames) f.t += s.from;
-                    swells.push_back (s);
+                    std::vector<Frame> out;
+                    for (const auto& f : analyseFrames (recorded, recordingRate, 0.0, nullptr)) out.push_back (f);
+                    return out;
+                }();
+                int order = 10;
+                while ((1 << order) < (int) (0.085 * recordingRate)) ++order;
+                const size_t n = (size_t) 1 << order, hop = (size_t) (0.02 * recordingRate);
+                juce::dsp::FFT fft (order);
+                std::vector<float> buffer (2 * n);
+                const double binHz = recordingRate / (double) n;
+                std::vector<double> pitch (coarse.size(), 0.0);
+                double loudest = -200.0;
+                for (const auto& f : coarse) loudest = std::max (loudest, f.level);
+                for (size_t i = 0; i < coarse.size(); ++i)
+                {
+                    if (coarse[i].level < loudest - 45.0) continue;
+                    std::fill (buffer.begin(), buffer.end(), 0.0f);
+                    for (size_t k = 0; k < n; ++k)
+                        buffer[k] = recorded[i * hop + k] * (float) (0.5 - 0.5 * std::cos (2.0 * juce::MathConstants<double>::pi * (double) k / (double) n));
+                    fft.performFrequencyOnlyForwardTransform (buffer.data());
+                    auto mag = [&] (double hz) { double m = 0.0; for (int b = (int) (hz * 0.97 / binHz); b <= (int) (hz * 1.03 / binHz) + 1; ++b) m = std::max (m, (double) buffer[(size_t) b]); return m; };
+                    int best = (int) (200.0 / binHz);
+                    for (int b = best; b < (int) (2600.0 / binHz); ++b)
+                        if (buffer[(size_t) b] > buffer[(size_t) best]) best = b;
+                    double hz = best * binHz;
+                    for (int d : { 3, 2 })
+                        if (hz / d > 200.0 && mag (hz / d) > 0.25 * buffer[(size_t) best]) { hz /= d; break; }
+                    pitch[i] = hz;
                 }
-                i = j;
+                size_t i = 0;
+                while (i < pitch.size())
+                {
+                    if (pitch[i] <= 0.0) { ++i; continue; }
+                    size_t j = i + 1;
+                    while (j < pitch.size() && pitch[j] > 0.0 && std::abs (1200.0 * std::log2 (pitch[j] / pitch[i])) < 150.0) ++j;
+                    if ((double) (j - i) * 0.02 >= minSeconds)
+                    {
+                        std::vector<double> run (pitch.begin() + (long) i, pitch.begin() + (long) j);
+                        std::sort (run.begin(), run.end());
+                        Swell s;
+                        s.hz = run[run.size() / 2];
+                        s.from = (double) i * 0.02;
+                        s.to = (double) j * 0.02;
+                        const size_t a = i * hop, b = std::min (recorded.size(), j * hop + n);
+                        s.frames = analyseFrames (std::vector<float> (recorded.begin() + (long) a, recorded.begin() + (long) b), recordingRate, s.hz, nullptr);
+                        for (auto& f : s.frames) f.t += s.from;
+                        swells.push_back (s);
+                    }
+                    i = j;
+                }
             }
         }
 
         // pressure=<WhistleSim recording .csv>: the mouth pressure WARBL measured while the recording was made (WARBL's
         // mouthpiece in the mouth beside the whistle's, its vent taped). It is lined up with the sound by its envelope.
         std::vector<double> pressureMs, pressurePa;  // WARBL's clock (ms) and mouth pressure (Pa)
+        double scoreStart = -1.0, scoreEnd = -1.0;
         double mapA = 0.0, mapB = 1.0;              // WARBL ms = mapA + mapB * (recording s * 1000)
         for (int k = 4; k < argc; ++k)
             if (juce::String (argv[k]).startsWith ("pressure="))
@@ -1217,8 +1249,19 @@ int main (int argc, char* argv[])
                         continue;
                     }
                     const auto cells = juce::StringArray::fromTokens (line, ",", "");
-                    if (timeColumn < 0) { timeColumn = cells.indexOf ("device_ms"); pressureColumn = cells.indexOf ("pressure14"); continue; }
-                    if (cells.size() <= pressureColumn) continue;
+                    if (timeColumn < 0)
+                    {
+                        if (line.trim().isEmpty()) continue;
+                        timeColumn = cells.indexOf ("device_ms");
+                        pressureColumn = cells.indexOf ("pressure14");
+                        if (timeColumn < 0 || pressureColumn < 0)
+                        {
+                            std::fprintf (stderr, "Expected device_ms and pressure14 in %s\n", csvFile.getFileName().toRawUTF8());
+                            return 1;
+                        }
+                        continue;
+                    }
+                    if (cells.size() <= std::max (timeColumn, pressureColumn)) continue;
                     pressureMs.push_back (cells[timeColumn].getDoubleValue());
                     counts.push_back (cells[pressureColumn].getIntValue());
                 }
@@ -1226,8 +1269,31 @@ int main (int argc, char* argv[])
                 // Zero: the reading WARBL rests at most often (not blown), which can drift a few counts from its calibration.
                 std::map<int, int> histogram;
                 for (int c : counts) ++histogram[c];
-                const int rest = std::max_element (histogram.begin(), histogram.end(), [] (auto& a, auto& b) { return a.second < b.second; })->first;
+                if (! std::is_sorted (pressureMs.begin(), pressureMs.end()) || pressureMs.front() >= pressureMs.back()
+                    || ! std::isfinite (pascalPerCount) || pascalPerCount <= 0.0)
+                {
+                    std::fprintf (stderr, "Invalid pressure clock or calibration in %s\n", csvFile.getFileName().toRawUTF8());
+                    return 1;
+                }
+                const auto zero = option ("zero=");
+                const int rest = zero.isNotEmpty() ? zero.getIntValue()
+                    : std::max_element (histogram.begin(), histogram.end(), [] (auto& a, auto& b) { return a.second < b.second; })->first;
                 for (int c : counts) pressurePa.push_back ((c - rest) * pascalPerCount);
+
+                if (sync.isNotEmpty())
+                {
+                    const auto fields = juce::StringArray::fromTokens (sync, ",", "");
+                    if (fields.size() != 2)
+                    {
+                        std::fprintf (stderr, "Expected sync=<device ms at audio start>,<clock drift ppm>\n");
+                        return 1;
+                    }
+                    mapA = fields[0].getDoubleValue();
+                    mapB = 1.0 + fields[1].getDoubleValue() * 1.0e-6;
+                    if (! std::isfinite (mapA) || ! std::isfinite (mapB) || mapB <= 0.0)
+                        return 1;
+                    break;
+                }
 
                 // Envelope of the sound and the pressure on a 10 ms grid; the lag that best matches them, found
                 // separately at the start and at the end (WARBL's clock and the recorder's drift apart a little).
@@ -1273,8 +1339,10 @@ int main (int argc, char* argv[])
                     return std::make_pair (best, bestScore);
                 };
                 const size_t window = std::min (envelope.size(), (size_t) 2000);  // 20 s
-                const auto [lagStart, scoreStart] = bestLag (0, window);
-                const auto [lagEnd, scoreEnd] = bestLag (envelope.size() - window, envelope.size());
+                const auto [lagStart, startMatch] = bestLag (0, window);
+                const auto [lagEnd, endMatch] = bestLag (envelope.size() - window, envelope.size());
+                scoreStart = startMatch;
+                scoreEnd = endMatch;
                 // WARBL ms at audio cell i: p0 + 10 (i + lag), the lag moving linearly from the start's to the end's.
                 const double iStart = window / 2.0, iEnd = (double) envelope.size() - window / 2.0;
                 mapB = 1.0 + (double) (lagEnd - lagStart) / std::max (1.0, iEnd - iStart);
@@ -1311,86 +1379,136 @@ int main (int argc, char* argv[])
         // follow=<note>@<from>-<to>,...: the model fingered as that chart note and blown with the measured mouth
         // pressure over that stretch of the recording (s), and the register changes of both, with the pressure at
         // each: the real breaks and returns against the model's on the same breath.
-        for (int k = 4; k < argc; ++k)
-            if (juce::String (argv[k]).startsWith ("follow="))
+        if (follow.isNotEmpty())
+        {
+            if (pressureMs.empty()) { std::printf ("follow= needs pressure=\n"); return 1; }
+            const auto spans = juce::StringArray::fromTokens (follow, ",", "");
+            std::ofstream trace;
+            if (tracePath.isNotEmpty())
             {
-                if (pressureMs.empty()) { std::printf ("follow= needs pressure=\n"); return 1; }
-                const auto spans = juce::StringArray::fromTokens (juce::String (argv[k]).fromFirstOccurrenceOf ("=", false, false), ",", "");
-                // wav=<prefix>: every span's model sound at its place in the recording (<prefix>-follow.wav).
-                std::vector<float> timeline ((size_t) ((double) recorded.size() / recordingRate * 48000.0), 0.0f);
-                for (const auto& span : spans)
-                {
-                    const auto noteText = span.upToFirstOccurrenceOf ("@", false, false);
-                    const double from = span.fromFirstOccurrenceOf ("@", false, false).upToFirstOccurrenceOf ("-", false, false).getDoubleValue();
-                    const double to = span.fromLastOccurrenceOf ("-", false, false).getDoubleValue();
-                    const ChartFingering* chartNote = nullptr;
-                    for (const auto& c : chartFor (g.chart))
-                    {
-                        const auto open = c.openness (g);
-                        const auto res = resonances (g, open, lowest * 0.6, 8000.0);
-                        if (c.reg == 1 && ! res.empty() && juce::String (noteName (res[0])) == noteText) { chartNote = &c; break; }
-                    }
-                    if (chartNote == nullptr) { std::printf ("follow: no low-register chart note %s\n", noteText.toRawUTF8()); continue; }
-                    const auto open = chartNote->openness (g);
-                    const auto res = resonances (g, open, lowest * 0.6, 8000.0);
-                    constexpr double rate = 48000.0;
-                    auto pressureAt = [&] (double t)
-                    {
-                        const double p = pressureAtSeconds (from + t);
-                        return std::isfinite (p) ? std::max (0.0, p) : 0.0;
-                    };
-                    const auto modelOut = playGesture (g, voicing, open, pressureAt, to - from, rate);
-                    for (size_t i = 0, at = (size_t) (from * rate); i < modelOut.size() && at + i < timeline.size(); ++i)
-                        timeline[at + i] = modelOut[i];
-                    // Register (1 = the note's own resonance) every 50 ms, a change counted once it holds 100 ms.
-                    auto registers = [&] (const std::vector<float>& x, double xRate, double offset)
-                    {
-                        std::vector<std::pair<double, int>> out;  // (time in the recording, register)
-                        const auto length = (size_t) (0.1 * xRate + xRate / 120.0) + 4;
-                        for (double t = 0.12; t < to - from; t += 0.05)
-                        {
-                            const auto end = (size_t) ((offset + t) * xRate);
-                            if (end > x.size() || end < length) break;
-                            int reg = 0;
-                            if (levelDb (x, end - (size_t) (0.04 * xRate), end) > -50.0)
-                            {
-                                const std::vector<float> chunk (x.begin() + (long) (end - length), x.begin() + (long) end);
-                                double clarity = 0.0;
-                                const double f = measurePitch (chunk, xRate, clarity);
-                                for (size_t r = 0; f > 0.0 && clarity > 0.8 && r < res.size(); ++r)
-                                    if (std::abs (1200.0 * std::log2 (f / res[r])) < 110.0) reg = (int) r + 1;
-                            }
-                            out.push_back ({ from + t, reg });
-                        }
-                        return out;
-                    };
-                    auto changes = [&] (const std::vector<std::pair<double, int>>& regs)
-                    {
-                        juce::String text;
-                        int held = 0, run = 0, candidate = 0;
-                        double candidateAt = 0.0;
-                        for (const auto& [t, reg] : regs)
-                        {
-                            if (reg == 0) continue;
-                            if (reg == candidate) ++run; else { candidate = reg; run = 1; candidateAt = t; }
-                            if (run == 2 && candidate != held)
-                            {
-                                if (held != 0)
-                                    text << "  " << held << ">" << candidate << " @" << juce::String (pressureAtSeconds (candidateAt - 0.05), 0);
-                                else
-                                    text << "  " << candidate << " from " << juce::String (pressureAtSeconds (candidateAt - 0.05), 0);
-                                held = candidate;
-                            }
-                        }
-                        return text;
-                    };
-                    std::printf ("%s %.1f-%.1f s, fingering %s (Pa where each register change happens)\n  recording:%s\n  model:    %s\n",
-                                 noteText.toRawUTF8(), from, to, chartNote->holePattern (g).c_str(), changes (registers (recorded, recordingRate, from)).toRawUTF8(),
-                                 changes (registers (modelOut, rate, 0.0)).toRawUTF8());
-                }
-                saveWavArg (argc, argv, "follow", timeline, 48000.0);
-                return 0;
+                trace.open (juce::File::getCurrentWorkingDirectory().getChildFile (tracePath).getFullPathName().toStdString());
+                if (! trace) return 1;
+                trace.precision (12);
+                trace << "# " << (sync.isEmpty() ? "envelope" : "manual") << ',' << mapA << ',' << (mapB - 1.0) * 1.0e6
+                      << ',' << scoreStart << ',' << scoreEnd << '\n';
+                trace << "span,time_s,pressure_pa,recording_register,model_register\n";
             }
+            // wav=<prefix>: every span's model sound at its place in the recording (<prefix>-follow.wav).
+            std::vector<float> timeline ((size_t) ((double) recorded.size() / recordingRate * 48000.0), 0.0f);
+            for (int spanIndex = 0; spanIndex < spans.size(); ++spanIndex)
+            {
+                const auto& span = spans[spanIndex];
+                const auto noteText = span.upToFirstOccurrenceOf ("@", false, false);
+                const double from = span.fromFirstOccurrenceOf ("@", false, false).upToFirstOccurrenceOf ("-", false, false).getDoubleValue();
+                const double to = span.fromLastOccurrenceOf ("-", false, false).getDoubleValue();
+                if (! std::isfinite (from) || ! std::isfinite (to) || from < 0.0 || from >= to
+                    || to > (double) recorded.size() / recordingRate)
+                {
+                    std::fprintf (stderr, "Invalid follow span: %s\n", span.toRawUTF8());
+                    return 1;
+                }
+                const ChartFingering* chartNote = nullptr;
+                for (const auto& c : chartFor (g.chart))
+                {
+                    if (noteText == c.pattern || noteText == juce::String (c.holePattern (g)))
+                    {
+                        chartNote = &c;
+                        break;
+                    }
+                    const auto open = c.openness (g);
+                    const auto res = resonances (g, open, lowest * 0.6, 8000.0);
+                    if (c.reg == 1 && ! res.empty() && juce::String (noteName (res[0])) == noteText) { chartNote = &c; break; }
+                }
+                if (chartNote == nullptr) { std::fprintf (stderr, "follow: no chart fingering %s\n", noteText.toRawUTF8()); return 1; }
+                const auto open = chartNote->openness (g);
+                const auto res = resonances (g, open, lowest * 0.6, 8000.0);
+                constexpr double rate = 48000.0;
+                auto pressureAt = [&] (double t)
+                {
+                    const double p = pressureAtSeconds (from + t);
+                    return std::isfinite (p) ? std::max (0.0, p) : 0.0;
+                };
+                const auto modelOut = playGesture (g, voicing, open, pressureAt, to - from, rate);
+                for (size_t i = 0, at = (size_t) (from * rate); i < modelOut.size() && at + i < timeline.size(); ++i)
+                    timeline[at + i] = modelOut[i];
+                // Register (1 = the note's own resonance) every 50 ms, a change counted once it holds 100 ms.
+                auto registers = [&] (const std::vector<float>& x, double xRate, double offset)
+                {
+                    std::vector<std::pair<double, int>> out;  // (time in the recording, register)
+                    const auto length = (size_t) (0.1 * xRate + xRate / 120.0) + 4;
+                    for (double t = 0.12; t < to - from; t += 0.05)
+                    {
+                        const auto end = (size_t) ((offset + t) * xRate);
+                        if (end > x.size() || end < length) break;
+                        int reg = 0;
+                        if (levelDb (x, end - (size_t) (0.04 * xRate), end) > -50.0)
+                        {
+                            const std::vector<float> chunk (x.begin() + (long) (end - length), x.begin() + (long) end);
+                            double clarity = 0.0;
+                            const double f = measurePitch (chunk, xRate, clarity);
+                            for (size_t r = 0; f > 0.0 && clarity > 0.8 && r < res.size(); ++r)
+                                if (std::abs (1200.0 * std::log2 (f / res[r])) < 110.0) reg = (int) r + 1;
+                        }
+                        out.push_back ({ from + t, reg });
+                    }
+                    return out;
+                };
+                auto changes = [&] (const std::vector<std::pair<double, int>>& regs)
+                {
+                    juce::String text;
+                    int held = 0, run = 0, candidate = 0;
+                    double candidateAt = 0.0;
+                    for (const auto& [t, reg] : regs)
+                    {
+                        if (reg == 0) continue;
+                        if (reg == candidate) ++run; else { candidate = reg; run = 1; candidateAt = t; }
+                        if (run == 2 && candidate != held)
+                        {
+                            if (held != 0)
+                                text << "  " << held << ">" << candidate << " @" << juce::String (pressureAtSeconds (candidateAt - 0.05), 0);
+                            else
+                                text << "  " << candidate << " from " << juce::String (pressureAtSeconds (candidateAt - 0.05), 0);
+                            held = candidate;
+                        }
+                    }
+                    return text;
+                };
+                const auto realRegisters = registers (recorded, recordingRate, from);
+                const auto modelRegisters = registers (modelOut, rate, 0.0);
+                if (trace.is_open())
+                    for (int frame = 0; from + frame * 0.01 < to; ++frame)
+                    {
+                        const double time = from + frame * 0.01;
+                        trace << spanIndex << ',' << time << ',' << pressureAtSeconds (time) << ',';
+                        // A 50 ms hop, timestamped at the middle of the pitch window.
+                        if (frame >= 7 && (frame - 7) % 5 == 0)
+                        {
+                            const auto i = (size_t) (frame - 7) / 5;
+                            if (i < realRegisters.size()) trace << realRegisters[i].second;
+                            trace << ',';
+                            if (i < modelRegisters.size()) trace << modelRegisters[i].second;
+                        }
+                        else trace << ',';
+                        trace << '\n';
+                    }
+                std::printf ("%s %.1f-%.1f s, fingering %s (Pa where each register change happens)\n  recording:%s\n  model:    %s\n",
+                             noteText.toRawUTF8(), from, to, chartNote->holePattern (g).c_str(), changes (realRegisters).toRawUTF8(),
+                             changes (modelRegisters).toRawUTF8());
+            }
+            saveWavArg (argc, argv, "follow", timeline, 48000.0);
+            if (trace.is_open())
+            {
+                trace.close();
+                if (! trace) return 1;
+            }
+            if (candidatePath.isNotEmpty())
+            {
+                const auto file = juce::File::getCurrentWorkingDirectory().getChildFile (candidatePath);
+                if (! file.replaceWithText (toJson (*instrument), false, false, "\n"))
+                    return 1;
+            }
+            return 0;
+        }
 
         // tune: the whole recording played on the model with the measured breath and the fingering read from the
         // recorded pitch (WARBL's holes are not fingered when it only measures the breath): how often the model
@@ -2062,12 +2180,14 @@ int main (int argc, char* argv[])
 
         if (argc > 3 && juce::String (argv[3]) != "all")
         {
-            const auto index = (size_t) presetArg (argv[3]);
-            auto g = presets()[index];
-            auto voicing = presetVoicing (index);
+            auto instrument = instrumentArg (argv[3]);
+            if (! instrument) return 1;
+            auto& [g, voicing] = *instrument;
             windwayArgs (argc, argv, 4, g);
             jetVoicingArgs (argc, argv, 4, voicing);
             voicing.vortexLoss *= vortexArg;
+            voicing.windwayMass *= windwayMass;
+            voicing.windwayFriction *= windwayFriction;
             if (geometryArgs && ! tuneToScale (g, lowestNote (g), true))
                 std::printf ("(retuned for the new fipple: not every tuned note reached)\n");
             const double rate = reader->sampleRate;

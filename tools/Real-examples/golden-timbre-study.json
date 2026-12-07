@@ -1,0 +1,47 @@
+{
+  "variants": [
+    {"id": "baseline", "preset": "../../Presets/11 D whistle Golden (measured) real pressure and breaks.whistle", "overrides": {}},
+    {"id": "no-slow-growth", "preset": "../../Presets/11 D whistle Golden (measured) real pressure and breaks.whistle", "overrides": {"slow": 0}},
+    {"id": "no-jet-bend", "preset": "../../Presets/11 D whistle Golden (measured) real pressure and breaks.whistle", "overrides": {"bend": 0}},
+    {"id": "no-jet-spreading", "preset": "../../Presets/11 D whistle Golden (measured) real pressure and breaks.whistle", "overrides": {"spread": 0}},
+    {
+      "id": "pressure-dependent-edge",
+      "preset": "../../Presets/11 D whistle Golden (measured) real pressure and breaks.whistle",
+      "overrides": {
+        "bend": 0,
+        "edgesweep": 0.18
+      },
+      "hypothesis": "Increasing effective jet offset across the breath range may improve harmonic dynamics while preserving register behavior"
+    }
+  ],
+  "takes": [
+    {
+      "id": "ramps",
+      "wav": "Golden-pressure-5-sweeps-and-scale-RODE.wav",
+      "pressure": "Golden-pressure-5-sweeps-and-scale-WARBL.csv",
+      "breath_ms": 20,
+      "spans": [
+        {"id": "d-ramp", "fingering": "xxxxxx", "kind": "ramp", "start_s": 19.65, "end_s": 37.2},
+        {"id": "g-ramp", "fingering": "xxxooo", "kind": "ramp", "start_s": 41.65, "end_s": 55.9},
+        {"id": "e-ramp", "fingering": "xxxxxo", "kind": "ramp", "start_s": 80.75, "end_s": 95.95}
+      ]
+    },
+    {
+      "id": "scale",
+      "wav": "Golden-pressure-6-scale-3-notes-each-RODE.wav",
+      "pressure": "Golden-pressure-6-scale-3-notes-each-WARBL.csv",
+      "breath_ms": 20,
+      "spans": [
+        {"id": "e-1", "fingering": "xxxxxo", "kind": "steady", "start_s": 45.65, "end_s": 48.2},
+        {"id": "e-2", "fingering": "xxxxxo", "kind": "steady", "start_s": 52.7, "end_s": 55.3},
+        {"id": "e-3", "fingering": "xxxxxo", "kind": "steady", "start_s": 60.55, "end_s": 63.1},
+        {"id": "fs-1", "fingering": "xxxxoo", "kind": "steady", "start_s": 70.75, "end_s": 72.9},
+        {"id": "fs-2", "fingering": "xxxxoo", "kind": "steady", "start_s": 78.2, "end_s": 81.7},
+        {"id": "fs-3", "fingering": "xxxxoo", "kind": "steady", "start_s": 86, "end_s": 90.7},
+        {"id": "g-1", "fingering": "xxxooo", "kind": "steady", "start_s": 98.8, "end_s": 101.2},
+        {"id": "g-2", "fingering": "xxxooo", "kind": "steady", "start_s": 107.2, "end_s": 110.3},
+        {"id": "g-3", "fingering": "xxxooo", "kind": "steady", "start_s": 117.0, "end_s": 121.3}
+      ]
+    }
+  ]
+}

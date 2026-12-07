@@ -79,7 +79,12 @@ NUMBER = r"[+-]?\d+(?:\.\d+)?"
 
 
 def whistlecheck(arguments):
-    return subprocess.run(["nice", "-n", "19", WHISTLECHECK] + arguments, cwd=REPO, capture_output=True, text=True).stdout
+    result = subprocess.run(["nice", "-n", "19", WHISTLECHECK] + arguments, cwd=REPO,
+                            capture_output=True, text=True, check=False)
+    if result.returncode:
+        raise RuntimeError(result.stdout.strip() or result.stderr.strip() or
+                           f"WhistleCheck exited with status {result.returncode}")
+    return result.stdout
 
 
 def as_arguments(voicing):
@@ -141,7 +146,7 @@ def evaluate(recording, voicing):
     arguments = as_arguments(voicing)
     tables = parse_analysis(whistlecheck(["analyse", wav, preset] + arguments))
     if len(tables) < 2 or not tables[0] or not tables[1]:
-        return 99.0, {"missing": 99, "bad": 99}
+        raise RuntimeError(f"No usable recording/model note tables for {wav} and {preset}")
     recorded, model = tables[0], tables[1]
     shared = {n["note"] for n in recorded} & {n["note"] for n in model}
     details = {"missing": len({n["note"] for n in recorded} - shared)}
@@ -293,4 +298,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, RuntimeError) as error:
+        sys.exit(f"fit_voicing: {error}")
