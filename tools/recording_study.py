@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Compare physical-model hypotheses against WAV and WARBL recordings. See docs/Recording-study.md."""
+"""Compare physical-model hypotheses against WAV and WARBL recordings.
+
+See docs/Recording-study.md.
+"""
 
 import argparse
 import csv
@@ -114,7 +117,7 @@ def residual(audio, rate):
                         harmonics[k - 2] = 10 * np.log10(
                             power[tonal & (nearest == k)].sum() / fundamental + 1e-12
                         )
-                for k, (mask, (_, hi)) in enumerate(zip(band_masks, BANDS)):
+                for k, (mask, (_, hi)) in enumerate(zip(band_masks, BANDS, strict=False)):
                     if hi <= rate / 2:
                         bands[k] = 10 * np.log10(power[mask & ~tonal].sum() / fundamental + 1e-12)
                 spectrum[tonal] = 0
@@ -155,7 +158,8 @@ def envelope_times(audio, rate, kind):
 
 
 def onset_residual(audio, remainder, rate, timing):
-    # Compare noise at each sound's own onset to its own later tone, retaining timing as a separate metric.
+    # Compare noise at each sound's own onset to its own later tone,
+    # retaining timing as a separate metric.
     start = round(timing["t10_s"] * rate)
     stop = start + round(0.03 * rate)
     steady = audio[-len(audio) // 3 :]
@@ -171,7 +175,7 @@ def register_changes(trace, column, pressure, slope):
     held = 0
     previous = 0
     changes = []
-    for i, row in enumerate(trace):
+    for row in trace:
         if not np.isfinite(row[column]):
             continue
         current = int(row[column])
@@ -311,7 +315,7 @@ def harmonic_pressure_response(real, sim, paired, labels, pressure, rate):
                     slopes[key].append(slope)
                 deltas[key] = [
                     float(b - a) if np.isfinite(a) and np.isfinite(b) else None
-                    for a, b in zip(y[0], y[-1])
+                    for a, b in zip(y[0], y[-1], strict=False)
                 ]
             upper_deltas = {}
             for side in ("recording", "model"):
@@ -385,7 +389,7 @@ def compare(span, recording, model, trace, output):
                 *("model_" + key for key in FIELDS),
             ]
         )
-        writer.writerows(zip(paired_pa, relative_rate, paired, *real.T, *sim.T))
+        writer.writerows(zip(paired_pa, relative_rate, paired, *real.T, *sim.T, strict=False))
     return {
         "id": span["id"],
         "fingering": span["fingering"],
@@ -467,7 +471,8 @@ def read_spans(take, duration):
         start, stop = span["start_s"], span["end_s"]
         if name in used or not (end <= start <= stop - 0.25 and stop <= duration):
             raise ValueError(
-                f"{name}: require unique IDs and ordered, non-overlapping spans of at least 0.25 s inside the WAV"
+                f"{name}: require unique IDs and ordered, non-overlapping spans"
+                " of at least 0.25 s inside the WAV"
             )
         if not re.fullmatch(r"[xohp-]+|[A-G]#?[0-9]", span["fingering"]):
             raise ValueError(f"{name}: expected a chart pattern or low-register note")
@@ -515,7 +520,7 @@ def plot_harmonic_pressure(output, title, response):
         return
     fig = Figure(figsize=(13, 2.8 * len(rows)), layout="constrained")
     axes = fig.subplots(len(rows), 7, squeeze=False)
-    for row, entry in zip(axes, rows):
+    for row, entry in zip(axes, rows, strict=False):
         bins = entry["bins"]
         for harmonic, ax in enumerate(row):
             for key, label in (("recording_db", "Recording"), ("model_db", "Model")):
@@ -543,7 +548,7 @@ def plot_registers(output, results):
     rows = (len(ramps) + columns - 1) // columns
     fig = Figure(figsize=(10, 3.2 * rows), layout="constrained")
     axes = fig.subplots(rows, columns, squeeze=False).flatten()
-    for ax, result in zip(axes, ramps):
+    for ax, result in zip(axes, ramps, strict=False):
         for marker, side in [("o", "recording"), ("x", "model")]:
             events = [event for event in result[side + "_changes"] if event["from"]]
             x = [event["pressure_rate_pa_s"] for event in events]
@@ -660,7 +665,7 @@ def study(manifest, output, binary, plots):
                     raise ValueError(
                         f"{take['id']}: could not read recording and model note tables"
                     )
-                comparison["scale_notes"] = dict(zip(("recording", "model"), tables))
+                comparison["scale_notes"] = dict(zip(("recording", "model"), tables, strict=False))
                 continue
 
             trace_path = run / "controls.csv"
@@ -698,7 +703,7 @@ def study(manifest, output, binary, plots):
             comparison["model_audio_peak"] = float(np.max(np.abs(model_audio)))
             simulated = extract(model_audio, model_rate, spans, run / "residual")
             results = []
-            for span, rec, sim, trace in zip(spans, actual, simulated, traces):
+            for span, rec, sim, trace in zip(spans, actual, simulated, traces, strict=False):
                 measures = compare(span, rec, sim, trace, run / f"{span['id']}.csv")
                 results.append(measures)
                 if plots:
