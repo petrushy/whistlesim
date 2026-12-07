@@ -76,6 +76,13 @@ Where each comes from, and how its voicing was found:
   into the pipe, less vortex loss and the jet's full gain give the first octave's H2 −7 dB (recorded −7), H4, H6 and H8
   within 1 dB. Its H3 stays ~10 dB short. Played on 2026-11-10: good, if a little too bright.
 
+## Low wooden whistles
+
+- **Wooden low A, low G, low F**: a wooden whistle tuned by ear in the Tuning workshop (bore, holes, head and the
+  breath learned for each note), then scaled whole to A4, G4 and F4: fipple, holes and wall with the bore, so the
+  jet keeps its behaviour, and the body's ring lower. They were made and played on the lower six holes (L2–R4) and
+  are stored here on L1–R3, as the other presets are. Typical dimensions, not a measured instrument.
+
 ## Härjedalspipa
 
 - **Härjedalspipa (A#, traditional scale)**: a Swedish wooden duct flute with a cylindrical bore and six finger holes,
