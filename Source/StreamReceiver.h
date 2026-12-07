@@ -8,6 +8,7 @@
 #include "Player/StreamCore.h"
 
 #include <atomic>
+#include <mutex>
 
 class StreamReceiver : public StreamCore, private juce::MidiInputCallback, private juce::HighResolutionTimer
 {
@@ -20,7 +21,15 @@ public:
     // cable they go only to the USB ports: WARBL moves the stream to the port the latest command came on, so a copy
     // over Bluetooth too would pull it onto Bluetooth (3 ms loop, batches). Frames are taken from the first input
     // that streams, or from a USB input as soon as one does. Returns true if at least one input and output were opened.
+    //
+    // With no ports called WARBL, it looks for WARBL on the other ports (WARBL behind a Bluetooth MIDI adapter keeps
+    // the adapter's name), as the protocol suggests: it opens every input, asks each output in turn for WARBL's info,
+    // and keeps the output that got an answer and the inputs it came on; the other ports are closed again (on Windows
+    // an open port can't be used by other apps). That runs in the background and calls onConnected if WARBL answers.
+    // It starts again when the MIDI ports change, otherwise at most every kProbeIntervalMs.
     bool connect();
+    bool isProbing() const { return probing; }
+    std::function<void()> onConnected;  // On the message thread, when looking found WARBL
 
     // Test runs (--snapshot) never touch WARBL: connect() then does nothing, so they can't interfere with the
     // user's own copy of the app. Set before the receiver is used.
@@ -49,6 +58,23 @@ private:
     std::vector<bool> outputIsUsb;            // Per entry in outputs
     std::vector<juce::MidiInput*> usbInputs;  // Set while the inputs are stopped, read on the MIDI thread
     bool isUsbInput (const void*) const;
+
+    void startProbe (const juce::StringArray& ports);
+    void probeNextOutput();
+    void stopProbe();
+    static juce::StringArray allPortIdentifiers();
+    static constexpr int kProbeAnswerMs = 500;      // Wait for WARBL's info after asking one output (Bluetooth: ~30 ms)
+    static constexpr double kProbeIntervalMs = 10000.0;
+    std::vector<std::unique_ptr<juce::MidiInput>> probeInputs;  // All inputs, while looking
+    juce::Array<juce::MidiDeviceInfo> probeOutputs;             // Outputs still to ask
+    std::unique_ptr<juce::MidiOutput> probeOutput;              // The output just asked
+    std::atomic<bool> probing { false };
+    std::mutex answeredLock;
+    std::vector<juce::MidiInput*> answered;  // Inputs WARBL's info came on since probeOutput was asked (MIDI thread)
+    int probeRun = 0;                        // Tells a pending wait whether its probe is still the current one
+    juce::StringArray probedPorts;           // The ports when the last probe started, and when it ended
+    double lastProbeEndMs = -1.0e12;
+    juce::String lastFoundOutput;            // Asked first next time, so a reconnection is quick
 
     void requestInfoLater();                 // From the MIDI thread
     std::atomic<bool> infoWanted { false };  // Ask for info again when the next frame arrives

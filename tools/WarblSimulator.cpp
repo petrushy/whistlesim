@@ -2,7 +2,9 @@
 // For trying the host app or a synth without the instrument. Plays a slow scale with breath swells
 // (see SimulatedPlayer.h). The app also has this built in ("Simulate WARBL").
 //
-//   WarblSimulator [seconds]     (runs until killed if no time is given)
+//   WarblSimulator [seconds] [--name <port name>]     (runs until killed if no time is given)
+//
+// --name gives the ports another name, like WARBL behind a Bluetooth MIDI adapter, so the app has to look for it.
 
 #include <juce_audio_devices/juce_audio_devices.h>
 
@@ -14,10 +16,10 @@
 class Simulator : private juce::MidiInputCallback, private juce::HighResolutionTimer
 {
 public:
-    Simulator()
+    explicit Simulator (const juce::String& portName)
     {
-        output = juce::MidiOutput::createNewDevice ("WARBL Simulator");
-        input = juce::MidiInput::createNewDevice ("WARBL Simulator", this);
+        output = juce::MidiOutput::createNewDevice (portName);
+        input = juce::MidiInput::createNewDevice (portName, this);
         if (input != nullptr)
             input->start();
         startTimer (2);  // Like the firmware's 2 ms loop over USB.
@@ -53,6 +55,7 @@ private:
         }
         else if (type == warbl::kRequestInfo)
         {
+            std::printf ("info requested\n");
             send (warbl::kInfo, warbl::encodeInfoPayload (warbl::SimulatedPlayer::info()));
         }
     }
@@ -86,15 +89,24 @@ int main (int argc, char* argv[])
 {
     juce::ScopedJuceInitialiser_GUI init;  // CoreMIDI needs JUCE initialised.
 
-    Simulator simulator;
+    juce::String portName = "WARBL Simulator";
+    int seconds = -1;
+    for (int i = 1; i < argc; ++i)
+    {
+        if (juce::String (argv[i]) == "--name" && i + 1 < argc)
+            portName = argv[++i];
+        else
+            seconds = std::atoi (argv[i]);
+    }
+
+    Simulator simulator (portName);
     if (! simulator.isOpen())
     {
         std::printf ("Couldn't create the virtual MIDI ports\n");
         return 1;
     }
 
-    std::printf ("WARBL Simulator running; waiting for a host to turn the stream on\n");
-    const int seconds = argc > 1 ? std::atoi (argv[1]) : -1;
+    std::printf ("WARBL Simulator running as \"%s\"; waiting for a host to turn the stream on\n", portName.toRawUTF8());
     for (int s = 0; seconds < 0 || s < seconds; ++s)
         juce::Thread::sleep (1000);
 
