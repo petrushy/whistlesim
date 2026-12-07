@@ -87,6 +87,7 @@ private:
 
     void timerCallback() override;
     void tryConnect();
+    void connected();
     void applyStreamSettings();
     juce::String connectionStatus (bool framesArriving) const;
     void showAudioSettings();

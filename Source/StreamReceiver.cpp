@@ -60,10 +60,10 @@ StreamReceiver::~StreamReceiver()
 
 bool StreamReceiver::connect()
 {
-    disconnect();
-    if (leaveDevicesAlone)
-        return false;
+    if (leaveDevicesAlone || probing)
+        return false;  // A probe holds every input open; once it ends, the next call looks for ports called WARBL again.
 
+    disconnect();
     for (const auto& d : juce::MidiInput::getAvailableDevices())
         if (d.name.containsIgnoreCase ("WARBL"))
             if (auto in = juce::MidiInput::openDevice (d.identifier, this))
@@ -84,6 +84,9 @@ bool StreamReceiver::connect()
     if (! isConnected())
     {
         disconnect();
+        const auto ports = allPortIdentifiers();
+        if (ports != probedPorts || juce::Time::getMillisecondCounterHiRes() - lastProbeEndMs >= kProbeIntervalMs)
+            startProbe (ports);
         return false;
     }
 
@@ -95,6 +98,7 @@ bool StreamReceiver::connect()
 
 void StreamReceiver::disconnect()
 {
+    stopProbe();
     for (auto& in : inputs)
         in->stop();
     inputs.clear();
@@ -103,6 +107,117 @@ void StreamReceiver::disconnect()
     outputIsUsb.clear();
     forgetStreamingSource();
     streamOn = false;
+}
+
+juce::StringArray StreamReceiver::allPortIdentifiers()
+{
+    juce::StringArray ports;
+    for (const auto& d : juce::MidiInput::getAvailableDevices())
+        ports.add ("in " + d.identifier);
+    for (const auto& d : juce::MidiOutput::getAvailableDevices())
+        ports.add ("out " + d.identifier);
+    return ports;
+}
+
+void StreamReceiver::startProbe (const juce::StringArray& ports)
+{
+    probedPorts = ports;
+    lastProbeEndMs = juce::Time::getMillisecondCounterHiRes();  // In case there is nothing to ask
+
+    for (const auto& d : juce::MidiInput::getAvailableDevices())
+        if (auto in = juce::MidiInput::openDevice (d.identifier, this))
+            probeInputs.push_back (std::move (in));  // A port another app has open (on Windows) is skipped.
+    probeOutputs = juce::MidiOutput::getAvailableDevices();
+    for (int i = 0; i < probeOutputs.size(); ++i)
+        if (probeOutputs[i].identifier == lastFoundOutput)
+            probeOutputs.move (i, 0);
+    if (probeInputs.empty() || probeOutputs.isEmpty())
+    {
+        stopProbe();
+        return;
+    }
+
+    probing = true;
+    ++probeRun;
+    for (auto& in : probeInputs)
+        in->start();
+    probeNextOutput();
+}
+
+// One output at a time, so the answer tells which output reaches WARBL (an adapter's ports may not share a name).
+void StreamReceiver::probeNextOutput()
+{
+    probeOutput.reset();
+    while (probeOutput == nullptr && ! probeOutputs.isEmpty())
+        probeOutput = juce::MidiOutput::openDevice (probeOutputs.removeAndReturn (0).identifier);
+    if (probeOutput == nullptr)
+    {
+        stopProbe();  // Nobody answered.
+        return;
+    }
+
+    {
+        const std::scoped_lock lock (answeredLock);
+        answered.clear();
+    }
+    // Only WARBL answers this: other devices ignore SysEx with another manufacturer's ID.
+    for (const auto& command : requestInfoCommands())
+        probeOutput->sendMessageNow (juce::MidiMessage::createSysExMessage (command.data(), (int) command.size()));
+
+    juce::Timer::callAfterDelay (kProbeAnswerMs, [this, weakAlive = std::weak_ptr<bool> (alive), run = probeRun]
+    {
+        if (weakAlive.lock() == nullptr || ! probing || run != probeRun)
+            return;  // The receiver is gone, or this probe was stopped.
+
+        std::vector<juce::MidiInput*> found;
+        {
+            const std::scoped_lock lock (answeredLock);
+            found = answered;
+        }
+        if (found.empty())
+        {
+            probeNextOutput();
+            return;
+        }
+
+        // WARBL found: keep the inputs its answer came on and the output asked, close the rest.
+        for (auto& in : probeInputs)
+            in->stop();
+        probing = false;
+        ++probeRun;
+        for (auto& in : probeInputs)
+            if (std::find (found.begin(), found.end(), in.get()) != found.end())
+            {
+                if (isUsbPort (in->getDeviceInfo()))
+                    usbInputs.push_back (in.get());
+                inputs.push_back (std::move (in));
+            }
+        probeInputs.clear();
+        probeOutputs.clear();
+        lastFoundOutput = probeOutput->getIdentifier();
+        outputIsUsb.push_back (isUsbPort (probeOutput->getDeviceInfo()));
+        outputs.push_back (std::move (probeOutput));
+        lastProbeEndMs = juce::Time::getMillisecondCounterHiRes();
+
+        resetStats();
+        for (auto& in : inputs)
+            in->start();
+        if (onConnected)
+            onConnected();
+    });
+}
+
+void StreamReceiver::stopProbe()
+{
+    if (probing)
+        lastProbeEndMs = juce::Time::getMillisecondCounterHiRes();
+    probing = false;
+    ++probeRun;
+    for (auto& in : probeInputs)
+        in->stop();
+    probeInputs.clear();
+    probeOutputs.clear();
+    probeOutput.reset();
 }
 
 bool StreamReceiver::isUsbInput (const void* in) const
@@ -163,6 +278,19 @@ void StreamReceiver::handleIncomingMidiMessage (juce::MidiInput* source, const j
     const auto* data = message.getSysExData();
     const auto size = (size_t) message.getSysExDataSize();
     const auto type = warbl::messageType (data, size);
+
+    // While looking for WARBL, only note which inputs its info came on (see probeNextOutput()).
+    if (probing)
+    {
+        if (type && *type == warbl::kInfo)
+        {
+            const std::scoped_lock lock (answeredLock);
+            if (std::find (answered.begin(), answered.end(), source) == answered.end())
+                answered.push_back (source);
+        }
+        return;
+    }
+
     const bool isFrames = type && (*type == warbl::kFrame || *type == warbl::kBatch);
 
     // The core stays with the first port that streams; move it to a USB port when one starts streaming (WARBL

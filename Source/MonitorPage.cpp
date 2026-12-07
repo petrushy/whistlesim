@@ -276,6 +276,7 @@ MonitorPage::MonitorPage (StreamReceiver& r, AudioEngine& a) : receiver (r), aud
     };
 
     receiver.onInfo = [this] (const warbl::DeviceInfo& info) { showInfo (info); };
+    receiver.onConnected = [this] { connected(); };  // Found on a port with another name (see StreamReceiver::connect())
 
     // Rescan whenever MIDI devices come or go, e.g. when WARBL is plugged in.
     deviceListConnection = juce::MidiDeviceListConnection::make ([this] { tryConnect(); });
@@ -286,6 +287,7 @@ MonitorPage::MonitorPage (StreamReceiver& r, AudioEngine& a) : receiver (r), aud
 
 MonitorPage::~MonitorPage()
 {
+    receiver.onConnected = nullptr;
     if (receiver.isConnected() && streamButton.getToggleState())
         receiver.setStream (false, false);  // Leave WARBL in its normal state.
 }
@@ -294,16 +296,18 @@ void MonitorPage::tryConnect()
 {
     infoLabel.setText ({}, juce::dontSendNotification);  // Asked for again: not shown from an earlier connection
     if (receiver.connect())
-    {
-        statusLabel.setText ("Ports: " + receiver.getPortNames(), juce::dontSendNotification);
-        if (! receiver.isSimulating())
-            receiver.requestInfo();
-        applyStreamSettings();
-    }
+        connected();
     else
-    {
         statusLabel.setText ("WARBL not found (connect it with a USB cable, or use Simulate WARBL)", juce::dontSendNotification);
-    }
+}
+
+void MonitorPage::connected()
+{
+    infoLabel.setText ({}, juce::dontSendNotification);
+    statusLabel.setText ("Ports: " + receiver.getPortNames(), juce::dontSendNotification);
+    if (! receiver.isSimulating())
+        receiver.requestInfo();
+    applyStreamSettings();
 }
 
 // Where playing stands: WARBL not found, found but no sensor frames, playing (or simulated); and the audio if stopped.
