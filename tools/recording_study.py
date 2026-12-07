@@ -104,9 +104,7 @@ def residual(audio, rate):
         if clarity >= 0.65:
             # At the highest harmonics, cap the notch width to retain space for the residual.
             nearest = np.round(freqs / f0)
-            tolerance = np.minimum(
-                np.maximum(2 * rate / width, 0.012 * freqs), 0.2 * f0
-            )
+            tolerance = np.minimum(np.maximum(2 * rate / width, 0.012 * freqs), 0.2 * f0)
             tonal = (nearest >= 1) & (np.abs(freqs - nearest * f0) <= tolerance)
             power = np.abs(spectrum) ** 2
             fundamental = power[tonal & (nearest == 1)].sum()
@@ -118,9 +116,7 @@ def residual(audio, rate):
                         )
                 for k, (mask, (_, hi)) in enumerate(zip(band_masks, BANDS)):
                     if hi <= rate / 2:
-                        bands[k] = 10 * np.log10(
-                            power[mask & ~tonal].sum() / fundamental + 1e-12
-                        )
+                        bands[k] = 10 * np.log10(power[mask & ~tonal].sum() / fundamental + 1e-12)
                 spectrum[tonal] = 0
             else:
                 f0 = np.nan
@@ -138,13 +134,9 @@ def residual(audio, rate):
 
 def envelope_times(audio, rate, kind):
     step = round(rate * 0.002)
-    env = np.sqrt(
-        np.mean(audio[: len(audio) // step * step].reshape(-1, step) ** 2, axis=1)
-    )
+    env = np.sqrt(np.mean(audio[: len(audio) // step * step].reshape(-1, step) ** 2, axis=1))
     # It takes three consecutive frames to cross a threshold.
-    plateau = float(
-        np.median(env[-len(env) // 3 :] if kind == "attack" else env[: len(env) // 3])
-    )
+    plateau = float(np.median(env[-len(env) // 3 :] if kind == "attack" else env[: len(env) // 3]))
     if plateau < 10 ** (-60 / 20):
         return None
     if kind == "release":
@@ -201,9 +193,7 @@ def register_changes(trace, column, pressure, slope):
 
 def read_trace(path, spans):
     with path.open() as handle:
-        method, offset, drift, start, end = (
-            handle.readline().removeprefix("# ").strip().split(",")
-        )
+        method, offset, drift, start, end = handle.readline().removeprefix("# ").strip().split(",")
         rows = list(csv.DictReader(handle))
     sync = {
         "method": method,
@@ -236,9 +226,7 @@ def extract(audio, rate, spans, output):
         clip = audio[start:end]
         frames, remainder = residual(clip, rate)
         frames[:, 0] += start / rate
-        wavfile.write(
-            output / f"{span['id']}-residual.wav", rate, remainder.astype(np.float32)
-        )
+        wavfile.write(output / f"{span['id']}-residual.wav", rate, remainder.astype(np.float32))
         timing = (
             envelope_times(clip, rate, span["kind"])
             if span["kind"] in {"attack", "release"}
@@ -246,9 +234,7 @@ def extract(audio, rate, spans, output):
         )
         if timing:
             if span["kind"] == "attack" and rate > 8000:
-                timing["onset_residual_2_4khz_db"] = onset_residual(
-                    clip, remainder, rate, timing
-                )
+                timing["onset_residual_2_4khz_db"] = onset_residual(clip, remainder, rate, timing)
             timing["t10_s"] += start / rate
             timing["t90_s"] += start / rate
         features.append((frames, timing))
@@ -279,17 +265,13 @@ def harmonic_pressure_response(real, sim, paired, labels, pressure, rate):
     # A run ID also rejects a brief excursion that returns to the same register.
     runs = np.r_[0, np.cumsum(np.any(registers[1:] != registers[:-1], axis=1))]
     left = registers[before]
-    stable = (
-        (runs[before] == runs[after]) & (left[:, 0] == left[:, 1]) & (left[:, 0] > 0)
-    )
+    stable = (runs[before] == runs[after]) & (left[:, 0] == left[:, 1]) & (left[:, 0] > 0)
     # Quarter-octave pressure bins. Use paired samples so both sides cover the same actual pressure.
     log_pressure = np.log2(np.maximum(pressure, 1.0))
     bins = np.floor(4 * log_pressure).astype(int)
     out = []
     for register in np.unique(left[stable, 0]):
-        same_register = (
-            paired & covered & stable & (left[:, 0] == register) & (pressure > 0)
-        )
+        same_register = paired & covered & stable & (left[:, 0] == register) & (pressure > 0)
         for sweep, direction in (
             ("all", np.ones(len(rate), dtype=bool)),
             ("rising", rate > 50),
@@ -310,12 +292,8 @@ def harmonic_pressure_response(real, sim, paired, labels, pressure, rate):
                             "recording": stats(upper_real[upper_keep]),
                             "model": stats(upper_sim[upper_keep]),
                         },
-                        "recording_db": [
-                            stats(real[keep, k])["median"] for k in range(3, 10)
-                        ],
-                        "model_db": [
-                            stats(sim[keep, k])["median"] for k in range(3, 10)
-                        ],
+                        "recording_db": [stats(real[keep, k])["median"] for k in range(3, 10)],
+                        "model_db": [stats(sim[keep, k])["median"] for k in range(3, 10)],
                     }
                 )
             if len(points) < 2:
@@ -341,9 +319,7 @@ def harmonic_pressure_response(real, sim, paired, labels, pressure, rate):
                     point["upper_harmonic_energy_db"][side]["median"]
                     for point in (points[0], points[-1])
                 )
-                upper_deltas[side] = (
-                    high - low if low is not None and high is not None else None
-                )
+                upper_deltas[side] = high - low if low is not None and high is not None else None
             out.append(
                 {
                     "register": int(register),
@@ -368,9 +344,7 @@ def compare(span, recording, model, trace, output):
     # Both feature tracks use a 10 ms hop. Match the nearest center, even at different sample rates.
     right = np.searchsorted(time_sim, real[:, 0]).clip(1, len(sim) - 1)
     left = right - 1
-    index = np.where(
-        real[:, 0] - time_sim[left] < time_sim[right] - real[:, 0], left, right
-    )
+    index = np.where(real[:, 0] - time_sim[left] < time_sim[right] - real[:, 0], left, right)
     sim = sim[index]
     f0_real, f0_model = real[:, 2], sim[:, 2]
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -439,9 +413,7 @@ def compare(span, recording, model, trace, output):
         else None,
         "pitch_error_cents": stats(cents[paired]),
         "harmonic_absolute_error_db": stats(np.abs(harmonic_error[paired]).flatten()),
-        "spectral_error_db": {
-            key: stats(errors[paired, i]) for i, key in enumerate(FIELDS[3:])
-        },
+        "spectral_error_db": {key: stats(errors[paired, i]) for i, key in enumerate(FIELDS[3:])},
         "recording_changes": register_changes(trace, 2, pressure, slope),
         "model_changes": register_changes(trace, 3, pressure, slope),
         "timing": timing,
@@ -458,17 +430,13 @@ def run_check(command, log):
     )
     log.write_text(completed.stdout, encoding="utf-8")
     if completed.returncode:
-        last_line = completed.stdout.strip().splitlines()[-1:] or [
-            "No diagnostic output"
-        ]
+        last_line = completed.stdout.strip().splitlines()[-1:] or ["No diagnostic output"]
         raise ValueError(f"WhistleCheck failed ({log}): {last_line[0]}")
     return completed.stdout
 
 
 def identifier(value):
-    if not isinstance(value, str) or not re.fullmatch(
-        r"[a-zA-Z0-9][a-zA-Z0-9_-]*", value
-    ):
+    if not isinstance(value, str) or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_-]*", value):
         raise ValueError(f"Invalid study identifier: {value!r}")
     return value
 
@@ -483,14 +451,8 @@ def input_file(root, name):
 def variant_options(variant):
     overrides = variant.get("overrides", {})
     for key, value in overrides.items():
-        if (
-            key not in SETTINGS
-            or not isinstance(value, (int, float))
-            or not np.isfinite(value)
-        ):
-            raise ValueError(
-                f"Expected a saved voicing setting and finite number: {key}={value}"
-            )
+        if key not in SETTINGS or not isinstance(value, (int, float)) or not np.isfinite(value):
+            raise ValueError(f"Expected a saved voicing setting and finite number: {key}={value}")
         if key in {"jet", "stages"} and value != int(value):
             raise ValueError(f"{key} requires an integer")
     return [f"{key}={value:.12g}" for key, value in overrides.items()]
@@ -629,16 +591,12 @@ def study(manifest, output, binary, plots):
         variant_options(variant)
         if variant["preset"].lower().endswith(".whistle"):
             variant["preset"] = str(input_file(root, variant["preset"]))
-        variant["binary"] = str(
-            input_file(root, variant.get("whistlecheck", str(binary)))
-        )
+        variant["binary"] = str(input_file(root, variant.get("whistlecheck", str(binary))))
 
     output.mkdir()
     report = {
         "manifest": identity(manifest),
-        "binaries": {
-            path: identity(Path(path)) for path in {v["binary"] for v in variants}
-        },
+        "binaries": {path: identity(Path(path)) for path in {v["binary"] for v in variants}},
         "takes": {},
     }
     exported = set()
@@ -667,8 +625,7 @@ def study(manifest, output, binary, plots):
             )
             actual = extract(audio, rate, spans, directory / "recording")
             follow = ",".join(
-                f"{span['fingering']}@{span['start_s']}-{span['end_s']}"
-                for span in spans
+                f"{span['fingering']}@{span['start_s']}-{span['end_s']}" for span in spans
             )
         elif "spans" in take:
             raise ValueError(f"{take['id']}: annotated playback needs a pressure log")
@@ -679,9 +636,7 @@ def study(manifest, output, binary, plots):
             options = variant_options(variant)
             preset, renderer = variant["preset"], variant["binary"]
             comparison = {
-                "preset": identity(Path(preset))
-                if preset.lower().endswith(".whistle")
-                else preset,
+                "preset": identity(Path(preset)) if preset.lower().endswith(".whistle") else preset,
                 "binary": renderer,
                 "overrides": variant.get("overrides", {}),
                 "hypothesis": variant.get("hypothesis"),
@@ -747,9 +702,7 @@ def study(manifest, output, binary, plots):
                 measures = compare(span, rec, sim, trace, run / f"{span['id']}.csv")
                 results.append(measures)
                 if plots:
-                    plot_span(
-                        run / f"{span['id']}.png", span, trace, rec, sim, measures
-                    )
+                    plot_span(run / f"{span['id']}.png", span, trace, rec, sim, measures)
                     plot_harmonic_pressure(
                         run / f"{span['id']}-harmonics.png",
                         span["id"],
@@ -760,9 +713,7 @@ def study(manifest, output, binary, plots):
             comparison["spans"] = results
 
     path = output / "report.json"
-    path.write_text(
-        json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8"
-    )
+    path.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     return path
 
 
