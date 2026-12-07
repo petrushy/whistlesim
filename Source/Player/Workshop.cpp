@@ -90,15 +90,20 @@ Table buildTable (const whistle::Geometry& geometry, double lowest, const std::v
     for (size_t i = 0; i < chart.size(); ++i)
     {
         const auto& c = chart[i];
-        // The pattern for the holes in use, grouped as thumb | left hand | right hand.
+        // The pattern for the holes in use, grouped as thumb | left hand | right hand. A whistle's hands split after
+        // its third hole, whichever WARBL sensors its holes sit on (a whistle on L2-R4 is still xxx|xxx).
         const auto holes = c.holePattern (geometry);
+        const bool whistleChart = geometry.chart == whistle::FingeringChart::whistle;
         std::string pattern;
+        int holesSoFar = 0;
         for (int h = 0; h < whistle::kNumHoles; ++h)
         {
             if (! geometry.holes[(size_t) h].enabled)
                 continue;
-            if ((h == 1 && geometry.holes[0].enabled) || h == 4)
+            const bool newHand = whistleChart ? holesSoFar == 3 : (h == 1 && geometry.holes[0].enabled) || h == 4;
+            if (newHand)
                 pattern += '|';
+            ++holesSoFar;
             pattern += (holes[(size_t) h] == '-' ? 'o' : holes[(size_t) h]);
         }
         Row e;
