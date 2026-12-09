@@ -103,6 +103,10 @@ Complex windowImpedance (const Geometry& g, const Openness& open, double hz)
     }
     travelTo (0.0);
 
+    // A reed pipe has no window: the reed closes the top, and the reed sees the bore itself.
+    if (g.mouthpiece == Mouthpiece::reed)
+        return z;
+
     // The window: a short opening the air moves through, in series as seen by the jet.
     // Its outer part radiates (as in WhistleModel): that air mass in parallel with rho c / Aw.
     const double windowRadius = std::sqrt (g.windowArea() / kPi);
@@ -120,7 +124,10 @@ std::vector<double> resonances (const Geometry& g, const Openness& open, double 
     for (double f = fMin; f <= fMax; f *= step)
     {
         freqs.push_back (f);
-        mags.push_back (std::log (std::abs (windowImpedance (g, open, f))));
+        // A reed plays at the bore's impedance maxima (a closed end), a jet at the minima: the reed's are the
+        // minima of the admittance.
+        const double logZ = std::log (std::abs (windowImpedance (g, open, f)));
+        mags.push_back (g.mouthpiece == Mouthpiece::reed ? -logZ : logZ);
     }
 
     std::vector<double> found;
@@ -280,6 +287,11 @@ const std::vector<ChartFingering>& chartFor (FingeringChart chart)
 std::string fingeringId (const ChartFingering& c)
 {
     return std::string (c.name) + " " + c.pattern;
+}
+
+bool inRange (const Geometry& g, const ChartFingering& c)
+{
+    return g.mouthpiece != Mouthpiece::reed || c.reg < 2;
 }
 
 bool fingeringCounts (const Geometry& g, const ChartFingering& c)
@@ -596,6 +608,8 @@ bool solveLinear (std::vector<std::vector<double>> a, std::vector<double> b, std
 double tuningWeight (const Geometry& g, const ChartFingering& c)
 {
     if (! fingeringCounts (g, c))
+        return 0.0;
+    if (! inRange (g, c))
         return 0.0;
     if (const auto set = g.tuning.weights.find (fingeringId (c)); set != g.tuning.weights.end())
         return set->second;  // The player's own

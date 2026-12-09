@@ -154,6 +154,8 @@ The thumb's opening is not fixed. When playing, it comes continuously from WARBL
 
 The **Alto recorder in F** (lowest F4) and **Tenor recorder in C** (lowest C4) presets use the same baroque fingerings, thumb vent and bell sensor as the soprano. Their bore and mouth dimensions start from a geometrically enlarged soprano, with bore length and hole positions/sizes retuned offline for each key. These are model starting points, not measured replicas of particular recorders or woods. Their tuning table and Play scale show sounding pitches: for example, the soprano's C fingering gives F on the alto and C an octave lower on the tenor. Saved instrument files keep this chart transposition (`chartTranspose`, semitones relative to the chart's base pitch; zero for older files). It does not transpose the audio: the larger simulated air column produces the lower notes. Check them offline with `WhistleCheck chart alto`, `WhistleCheck chart tenor`, or `WhistleCheck scale alto /tmp/alto.wav` (likewise `tenor`).
 
+The **reed pipes** (an experiment) keep the bore, tone holes and WARBL fingering of the whistles but put a single beating reed at the top in place of the fipple: the breath flows into a closed top through the slit between reed and lay, and the pressure drop across the reed narrows the slit (Wilson & Beavers; Guillemain et al.). A closed cylinder plays a quarter wavelength, so the whistle-length body sounds D4–C#5 with the whistle fingering, and overblows to the twelfth: there is one register. Two presets play the same idea with a massless reed (it follows the pressure at once) and a moving reed (a damped 3 kHz mass-spring that stops against the lay and pushes a little air as it moves), each tuned to its own played pitch. In a slow swell both have the closed pipe's strong odd harmonics (H2 17–32 dB down, H3 and H5 near H1) and brighten with breath, the moving reed more (H7–H10 from −27 to −13 dB) and with more pitch rise (31 c against 9). A file turns a reed on with `"mouthpiece": "reed"` and a `"reed"` object (opening, width, closing pressure, frequency, damping, area), and chooses the reed with the voicing's `reedModel`. The Instrument tab has no reed controls yet, and the Model tab's jet views show the reed's opening (deflection), slit flow (jet flow) and pressure drop (drive) instead.
+
 ## Inside the model (Model tab)
 
 A live look at what the model does, in the order the air goes: breath, windway, jet, edge, the sound source at the window, the bore and the sound out. Each block shows its live values and names the settings that act there.
@@ -311,6 +313,13 @@ The scientific sources the model, its checks and the reverb are built on, with w
 - W. G. Bickley, "The plane jet", *Phil. Mag.* 23, 727–731 (1937). The jet profile behind the tanh flow split.
 - H. Blasius, "Grenzschichten in Flüssigkeiten mit kleiner Reibung", *Z. Math. Phys.* 56, 1–37 (1908). The windway's boundary layers (friction, flow share, the jet profile for `JetStability`).
 - S. Adachi, Z. Qian, "Sound production model for flute-like instruments based on measured jet response" (2025; seen in a reference listing, venue not checked). A model with a measured jet response overblows at too low pressures, as the theory's jet does here.
+
+**Reed (reed pipes)**
+
+- T. A. Wilson, G. S. Beavers, "Operating modes of the clarinet", *J. Acoust. Soc. Am.* 56(2), 653–658 (1974). The quasi-static reed: flow through the slit falls once the pressure drop passes a third of the closing pressure, which feeds the bore.
+- M. E. McIntyre, R. T. Schumacher, J. Woodhouse, "On the oscillations of musical instruments", *J. Acoust. Soc. Am.* 74(5), 1325–1345 (1983). A nonlinear reed at the top of a time-domain bore.
+- Ph. Guillemain, J. Kergomard, Th. Voinier, "Real-time synthesis of clarinet-like instruments using digital impedance models", *J. Acoust. Soc. Am.* 118(1), 483–494 (2005). The reed's position from the previous sample's pressure, then the flow solved without iterating (a quadratic in √Δp); the reed as a damped mass-spring.
+- P. Rucz, *Innovative methods in the design of organ pipes*, PhD thesis, Budapest University of Technology and Economics (2015), [pdf](https://www.hit.bme.hu/~rucz/pub/Rucz_-_PhD_Thesis.pdf). Consulted for reed organ pipes: the reed end as a closed end with a length correction for the slit (left to the tuner here), and the warning that a reed resonance near a bore resonance makes the pitch jump (so the moving reed's resonance sits well above the notes).
 
 **Registers and thresholds**
 

@@ -97,7 +97,7 @@ int main()
         for (const auto& c : chartFor (preset.chart))
         {
             const double made = predictedCents (preset, c, lowest);
-            if (std::abs (made) >= kCentsNotReachable)
+            if (std::abs (made) >= kCentsNotReachable || ! inRange (preset, c))
                 continue;
             const double pulled = predictedCents (out, c, lowest), returned = predictedCents (back, c, lowest);
             if (pulled > made - 1.0 || std::abs (returned - made) > 0.01)

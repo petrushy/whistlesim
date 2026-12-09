@@ -164,6 +164,18 @@ json::Value toValue (const Instrument& instrument)
     set (fipple, "windowWidth_mm", g.windowWidth * 1000.0);
     set (fipple, "edgeOffset_mm", g.edgeOffset * 1000.0);
     root.set ("fipple", fipple);
+    if (g.mouthpiece == Mouthpiece::reed)  // Only a reed pipe's file has these (a whistle's file stays as it was)
+    {
+        root.set ("mouthpiece", "reed");
+        auto reed = object();
+        set (reed, "opening_mm", g.reedOpening * 1000.0);
+        set (reed, "width_mm", g.reedWidth * 1000.0);
+        set (reed, "closingPressure_Pa", g.reedClosingPressure);
+        set (reed, "frequency_Hz", g.reedFrequency);
+        set (reed, "damping", g.reedDamping);
+        set (reed, "area_mm2", g.reedArea * 1.0e6);
+        root.set ("reed", reed);
+    }
 
     const auto& v = instrument.voicing;
     auto voicing = object();
@@ -195,6 +207,8 @@ json::Value toValue (const Instrument& instrument)
     set (voicing, "bodyKnock", v.bodyKnock);
     set (voicing, "bodyPitch_Hz", v.bodyPitch);
     set (voicing, "bodyRing", v.bodyRing);
+    if (g.mouthpiece == Mouthpiece::reed)
+        voicing.set ("reedModel", v.reedModel);
     root.set ("voicing", voicing);
 
     return root;
@@ -327,6 +341,14 @@ std::optional<Instrument> fromValue (const json::Value& root, std::string& error
     read (fipple, "windowLength_mm", g.windowLength, 0.001);
     read (fipple, "windowWidth_mm", g.windowWidth, 0.001);
     read (fipple, "edgeOffset_mm", g.edgeOffset, 0.001);
+    g.mouthpiece = root["mouthpiece"].toString() == "reed" ? Mouthpiece::reed : Mouthpiece::fipple;
+    const auto& reed = root["reed"];
+    read (reed, "opening_mm", g.reedOpening, 0.001);
+    read (reed, "width_mm", g.reedWidth, 0.001);
+    read (reed, "closingPressure_Pa", g.reedClosingPressure);
+    read (reed, "frequency_Hz", g.reedFrequency);
+    read (reed, "damping", g.reedDamping);
+    read (reed, "area_mm2", g.reedArea, 1.0e-6);
 
     const auto& voicing = root["voicing"];
     read (voicing, "jetStrouhal", instrument.voicing.jetStrouhal);
@@ -360,6 +382,8 @@ std::optional<Instrument> fromValue (const json::Value& root, std::string& error
     read (voicing, "jetCutoff", instrument.voicing.jetCutoff);
     if (voicing.has ("jetModel"))
         instrument.voicing.jetModel = limit (0, 1, voicing["jetModel"].toInt());
+    if (voicing.has ("reedModel"))
+        instrument.voicing.reedModel = limit (0, 1, voicing["reedModel"].toInt());
 
     // Sanity checks: anything that would make the model meaningless.
     auto bad = [&] (bool condition, const char* message)
@@ -380,6 +404,10 @@ std::optional<Instrument> fromValue (const json::Value& root, std::string& error
     bad (g.referenceA < 380.0 || g.referenceA > 500.0, "The reference A must be between 380 and 500 Hz");
     bad (g.chartTranspose < -24 || g.chartTranspose > 24, "Chart transposition must be between -24 and 24 semitones");
     bad (g.windwayHeight <= 0.0 || g.windwayLength <= 0.0 || g.windowLength <= 0.0 || g.windowWidth <= 0.0, "Fipple sizes must be positive");
+    bad (g.mouthpiece == Mouthpiece::reed
+             && (g.reedOpening <= 0.0 || g.reedWidth <= 0.0 || g.reedClosingPressure <= 0.0 || g.reedFrequency < 100.0 || g.reedDamping <= 0.0
+                 || g.reedArea < 0.0),
+         "Reed sizes, closing pressure, frequency (at least 100 Hz) and damping must be positive");
     for (const auto& h : g.holes)
         if (h.enabled)
             bad (h.diameter <= 0.0 || h.position <= 0.0 || h.position >= g.boreLength, "Every hole needs a positive size and a position inside the bore");

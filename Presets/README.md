@@ -109,6 +109,22 @@ Where each comes from, and how its voicing was found:
   WARBL's breath goes straight through. The pinched notes still need ~400 Pa (the Moeck's from ~210): their trouble is
   in the bore and holes, which aren't the Moeck's.
 
+## Reed pipes
+
+- **Reed pipe in D (simple reed), (moving reed)**: an experiment, not a model of any particular instrument. The
+  WARBL's six-hole whistle fingering on a 10 mm cylindrical cane-like bore (3 mm walls), with a single beating reed at
+  the closed top instead of the fipple (Geometry::mouthpiece). A closed cylinder sounds a quarter wavelength, so the
+  whistle-length body plays an octave below a whistle, D4 to C#5, and it overblows to the twelfth, not the octave:
+  only the first register is its own (the chart's upper octaves count nowhere, `inRange`). The hole layout started as
+  the cylindrical whistle's and was tuned to the played pitch (`WhistleCheck playtune`), each preset on its own: the
+  moving reed plays ~40 c flatter on the same tube. The reed: 0.4 mm slit at rest, 10 mm wide, shut by 3 kPa (a soft,
+  folk-pipe reed rather than a clarinet's ~10 kPa), so its notes speak from ~1.2 kPa and keep sounding as it beats up
+  to 5-8 kPa. The simple reed has no mass; the moving reed is a 3 kHz mass-spring, damped heavily (q 1, as by a lip:
+  lighter damping, q 0.35, let the reed's own resonance compete with the bore's high resonances and the notes needed
+  twice the breath to start) and pushes 10 mm² of air as it moves (that, like a small extra volume at the top, is
+  most of its flatness). WARBL's breath is scaled up and spread (breath scale 1.47, curve 0.62): a gentle 300 Pa of
+  WARBL breath gives ~1.3 kPa, just speaking, a strong 1.5 kPa gives ~3.5 kPa. Unplayed so far.
+
 ## Loudness and finger impact
 
 Every preset plays at about the loudness of the measured Golden, −14.6 dBFS over its test scale (WhistleCheck

@@ -99,9 +99,17 @@ struct TuningGoal
     static constexpr int kMinor = 12;
 };
 
+// What sets the air in the bore vibrating.
+enum class Mouthpiece
+{
+    fipple,  // A jet across a window, the bore open there: a whistle or recorder (the fipple fields below)
+    reed     // A single beating reed at a closed top end: a reed pipe (the reed fields below)
+};
+
 struct Geometry
 {
     std::string name;
+    Mouthpiece mouthpiece = Mouthpiece::fipple;
 
     // Bore: from the window to the open foot. The diameter changes linearly from top to foot.
     double boreLength = 0.27;
@@ -131,6 +139,16 @@ struct Geometry
     double windowLength = 0.005;     // Flue exit to the edge (W): sets how long the jet takes to cross.
     double windowWidth = 0.008;      // Width of the jet and window.
     double edgeOffset = 0.0001;      // Edge position relative to the jet centre line (y0); positive = into the pipe.
+
+    // Single reed (Mouthpiece::reed). The breath flows into the bore through the slit between the reed and the lay
+    // (Bernoulli); the pressure difference across the reed pushes it shut, so blowing harder narrows the slit, and at
+    // the closing pressure it is shut. The bore is closed at the top, as a clarinet's or a hornpipe's.
+    double reedOpening = 0.0004;          // Slit height at rest (m)
+    double reedWidth = 0.012;             // Slit width (m)
+    double reedClosingPressure = 3000.0;  // Mouth pressure that shuts the reed at rest (Pa): its stiffness x opening
+    double reedFrequency = 2000.0;        // The reed's own resonance (Hz), when its motion is simulated
+    double reedDamping = 0.35;            // Its damping (q in y'' + q w y' + w^2 y): ~0.3-0.4 with a lip on it
+    double reedArea = 0.0001;             // The reed's moving area (m^2): the air it pushes as it moves
 
     double wallLoss = 1.0;  // Viscous and thermal losses at the bore wall: 1 = smooth metal, more for rough walls.
 
@@ -302,6 +320,10 @@ struct Voicing
     // of the physical amount (the hole's area x the finger's speed); the tube rings at its current resonances.
     // bodyKnock: how strongly the impact shakes the instrument's body, whose resonances (pitch in Hz, ring as a Q
     // factor) are what tells wood (low, short) from thin metal (high, ringing). 0 = off.
+    // A reed mouthpiece's reed (Geometry::reedFrequency etc.): 0 = it follows the pressure across it at once (no mass,
+    // the simplest model that plays); 1 = it moves as a mass on a spring, with damping, and stops against the lay, so it
+    // lags the pressure near its own resonance and bounces when it shuts.
+    int reedModel = 0;
     float fingerTap = 0.0f;
     float fingerSoftness = 4.0f;  // ms: how long a finger's push builds up, at an everyday tap (0.3 m/s); it then stops in a third of that
     float bodyKnock = 0.0f;

@@ -61,7 +61,7 @@ int main()
         const double rms = playedRms (g, notes);
         int silent = 0;
         for (const auto& n : notes)
-            silent += chartFor (g.chart)[n.chartIndex].counts && std::abs (n.resonance) < kCentsNotReachable && ! n.sounds ? 1 : 0;
+            silent += chartFor (g.chart)[n.chartIndex].counts && inRange (g, chartFor (g.chart)[n.chartIndex]) && std::abs (n.resonance) < kCentsNotReachable && ! n.sounds ? 1 : 0;
         std::printf ("%-60s played %4.1f c rms%s\n", g.name.c_str(), rms, silent > 0 ? " (some notes don't sound)" : "");
         if (rms > kLimit || silent > 0)
         {

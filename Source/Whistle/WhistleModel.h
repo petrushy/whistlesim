@@ -93,6 +93,7 @@ public:
     std::atomic<float> jetFlatAbove { 0.0f };  // See Voicing
     std::atomic<float> jetFlatTop { 0.0f };  // See Voicing
     std::atomic<float> jetBend { 0.0f };  // See Voicing
+    std::atomic<int> reedModel { 0 };  // See Voicing
     std::atomic<float> fingerTap { 0.0f }, fingerSoftness { 4.0f }, bodyKnock { 0.0f }, bodyPitch { 1000.0f }, bodyRing { 15.0f };  // See Voicing
 
     // Sets all of the above that a Voicing holds, or reads them back.
@@ -217,11 +218,21 @@ private:
         std::array<float, kJetTaps> jetTaps {};
         float jetTapStep = 1.0f;
         float jetTapsCutoff = 0.0f;  // The cutoff they were made with
+
+        // A reed mouthpiece (Geometry::mouthpiece) in place of the jet and window: see reedEnd().
+        bool reed = false;
+        float reedOpening = 0.0004f, reedWidth = 0.012f, reedClosingPressure = 3000.0f, reedFrequency = 2000.0f, reedDamping = 0.35f,
+              reedArea = 0.0f;
     };
 
     void buildConfig (const Geometry&, Config&) const;
     void resetState();
     void tick (float& window, float& body);  // One sample at the internal rate: the two sources' sound.
+    // The top of a reed pipe, one sample: the reed's motion and the flow through it, given the wave arriving from the
+    // bore; sets the wave sent back (outgoing), topPressure and flowIntoBore.
+    void reedEnd (const Config&, float mouthPressure, float arrivingTop, float& outgoing);
+    // The breath noise's band (unit level), centred on noiseStrouhal x speed / h, for a jet of that speed and thickness.
+    float breathBand (float speed, float h);
 
     double hostRate = 48000.0, rate = 96000.0;
     int oversampling = 2;  // Internal samples per host sample: 2 below 88.2 kHz, 1 at 88.2 kHz and above
@@ -265,6 +276,9 @@ private:
     int jetWrite = 0;
     float flowIntoBore = 0.0f;  // Through the window, last sample (m^3/s)
     float lastJetFlow = 0.0f;
+    float reedPosition = 0.0004f;  // The reed's opening (m; below 0 pressed onto the lay)
+    float reedSpeed = 0.0f;        // m/s, of the opening
+    float reedFlow = 0.0f;         // Through the slit, last sample (m^3/s)
     float windwaySpeed = 0.0f;  // Core speed of the air leaving the windway (m/s)
     float slowJetSpeed = 0.0f;  // Jet speed averaged over ~20 ms (for the attack chiff)
     float jetLock = 0.0f;       // How far the jet swings across the edge, 0..1, averaged over ~5 ms

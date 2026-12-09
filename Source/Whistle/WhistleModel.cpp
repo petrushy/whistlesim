@@ -184,6 +184,8 @@ void WhistleModel::resetState()
     for (auto& st : bodyState)
         st.fill (0.0f);
     windwaySpeed = slowJetSpeed = jetLock = 0.0f;
+    reedPosition = config.reedOpening;
+    reedSpeed = reedFlow = 0.0f;
     levelState = 0.0f;
 }
 
@@ -220,6 +222,7 @@ void WhistleModel::setVoicing (const Voicing& v)
     bodyKnock = v.bodyKnock;
     bodyPitch = v.bodyPitch;
     bodyRing = v.bodyRing;
+    reedModel = limit (0, 1, v.reedModel);
 }
 
 Voicing WhistleModel::getVoicing() const
@@ -253,6 +256,7 @@ Voicing WhistleModel::getVoicing() const
     v.bodyKnock = bodyKnock.load();
     v.bodyPitch = bodyPitch.load();
     v.bodyRing = bodyRing.load();
+    v.reedModel = reedModel.load();
     return v;
 }
 
@@ -408,6 +412,14 @@ void WhistleModel::buildConfig (const Geometry& g, Config& out) const
     out.footA = (float) ((1.0 - kf) / (1.0 + kf));
     out.bellClosesFoot = g.bellClosesFoot;
 
+    out.reed = g.mouthpiece == Mouthpiece::reed;
+    out.reedOpening = (float) g.reedOpening;
+    out.reedWidth = (float) g.reedWidth;
+    out.reedClosingPressure = (float) std::max (1.0, g.reedClosingPressure);
+    out.reedFrequency = (float) limit (100.0, 0.05 * rate, g.reedFrequency);  // Within what the integration follows
+    out.reedDamping = (float) std::max (0.01, g.reedDamping);
+    out.reedArea = (float) std::max (0.0, g.reedArea);
+
     out.windwayHeight = (float) g.windwayHeight;
     out.windwayLength = (float) g.windwayLength;
     out.windowLength = (float) g.windowLength;
@@ -481,6 +493,81 @@ void WhistleModel::setControls (const Controls& controls, double rampSeconds)
     rampRemaining = rampSamples;
 }
 
+float WhistleModel::breathBand (float speed, float h)
+{
+    if ((noiseFilterCountdown--) <= 0)
+    {
+        noiseFilterCountdown = 8;
+        const float centre = limit (300.0f, 0.3f * (float) rate, noiseStrouhal.load (std::memory_order_relaxed) * speed / h);
+        noiseLowA = 1.0f - std::exp (-2.0f * (float) kPi * 1.5f * centre / (float) rate);  // Lowpass above the centre (2 poles)
+        noiseHighA = 1.0f - std::exp (-2.0f * (float) kPi * 0.5f * centre / (float) rate);  // Highpass an octave below
+        noiseNorm = 1.0f / std::sqrt (noiseLowA / (2.0f - noiseLowA));  // Keeps the band's level independent of its centre
+    }
+    noiseLow0 += noiseLowA * (gauss (rng) - noiseLow0);
+    noiseLow += noiseLowA * (noiseLow0 - noiseLow);
+    noiseHigh += noiseHighA * (noiseLow - noiseHigh);
+    return (noiseLow - noiseHigh) * noiseNorm * 1.4f;  // Second pole: ~1.4x to keep the level
+}
+
+void WhistleModel::reedEnd (const Config& cfg, float mouth, float arrivingTop, float& outgoing)
+{
+    // A single reed at the closed top of the bore (Wilson & Beavers 1974; McIntyre, Schumacher & Woodhouse 1983;
+    // Guillemain, Kergomard & Voinier 2005). The breath flows into the bore through the slit between the reed and the
+    // lay at the speed the pressure drop across it gives (Bernoulli: the jet that forms in the mouthpiece loses its
+    // dynamic pressure, so the flow is w y sqrt(2 dp / rho)). The same drop pushes the reed towards the lay: the slit
+    // narrows as dp rises and shuts at the closing pressure. Above about a third of it the flow falls as the drop
+    // rises, a negative resistance that feeds the bore's resonances: that, not a jet's delay, is what makes the note.
+    // The reed's position comes from the previous sample's drop (it can't respond within a sample), so the flow then
+    // follows from the bore's wave without iterating (Guillemain et al.).
+    const float closing = cfg.reedClosingPressure, h0 = cfg.reedOpening;
+    const float lastDrop = mouth - topPressure;
+    float reedVelocity = 0.0f;
+    if (reedModel.load (std::memory_order_relaxed) == 0)
+    {
+        // No mass: the reed is where its stiffness balances the drop, at once.
+        reedPosition = h0 * (1.0f - lastDrop / closing);
+    }
+    else
+    {
+        // A mass on a spring, damped: y'' + q w y' + w^2 (y - h0) = -w^2 h0 dp / closing. Pressed past the lay (y < 0)
+        // it meets the far stiffer, lossier contact of its tip bending onto the lay, so it stops and comes back rather
+        // than going through. Semi-implicit Euler: stable while the contact's w dt < 2 (a 2 kHz reed at 96 kHz: 0.7).
+        const float w = 2.0f * (float) kPi * cfg.reedFrequency;
+        const bool touching = reedPosition < 0.0f;
+        constexpr float kContactStiffness = 30.0f, kContactDamping = 5.0f;  // Times the reed's own
+        const float acceleration = -w * w * (reedPosition - h0) - w * w * h0 * lastDrop / closing
+                                   - cfg.reedDamping * w * (touching ? kContactDamping : 1.0f) * reedSpeed
+                                   - (touching ? kContactStiffness * w * w * reedPosition : 0.0f);
+        reedSpeed += acceleration / (float) rate;
+        reedPosition += reedSpeed / (float) rate;
+        reedVelocity = reedSpeed;
+    }
+
+    // Flow into the bore that doesn't come through the slit: the air the reed pushes as it moves, and the turbulence
+    // of the jet in the mouthpiece (breath noise: a share of the flow, in a band that rises with the jet's speed).
+    const float slitSpeed = std::sqrt (2.0f * std::abs (lastDrop) / rho);
+    const float band = breathBand (std::max (slitSpeed, 0.5f), std::max (reedPosition, 0.1f * h0));
+    const float amount = breathNoise.load (std::memory_order_relaxed) * std::max (0.0f, current.noiseGain);
+    const float extra = -cfg.reedArea * reedVelocity + amount * 2.0f * reedFlow * band;
+
+    // The flow through the slit, u = W sqrt|dp| sign(dp) with W = w y sqrt(2 / rho), and the bore's answer
+    // p = 2 p- + Z0 (u + extra): dp = D - Z0 W sqrt|dp| with D = mouth - 2 p- - Z0 extra, a quadratic in sqrt|dp|.
+    const float z0 = cfg.boreImpedance;
+    const float slit = cfg.reedWidth * std::max (0.0f, reedPosition) * std::sqrt (2.0f / rho);
+    const float d = mouth - 2.0f * arrivingTop - z0 * extra;
+    const float zw = z0 * slit;
+    const float root = 0.5f * (-zw + std::sqrt (zw * zw + 4.0f * std::abs (d)));  // sqrt|dp|
+    reedFlow = d >= 0.0f ? slit * root : -slit * root;
+
+    flowIntoBore = reedFlow + extra;
+    outgoing = arrivingTop + z0 * flowIntoBore;
+    topPressure = outgoing + arrivingTop;
+    lastSource = 0.0f;
+    windowRadPressure = 0.0f;
+    if (windowFlowLog != nullptr)
+        windowFlowLog->push_back (flowIntoBore);
+}
+
 void WhistleModel::tick (float& windowOut, float& bodyOut)
 {
     if (rampRemaining > 0)
@@ -510,247 +597,6 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
         arriveLeft[(size_t) k] = lossLeft[(size_t) k].process (left[(size_t) k].read (newest, weights), loss);     // At junction k
     }
 
-    // 2. Jet. Breath pressure gives the jet speed; the sound in the window deflects the jet, the deflection
-    //    grows on the way to the edge and arrives there after the jet's travel time.
-    //
-    //    The breath accelerates the air in the windway (mass rho L per unit area) against the pressure it takes
-    //    to leave at that speed (Bernoulli): rho L dU/dt = p - rho U^2 / 2. Time constant L / U: ~1 ms when
-    //    blowing softly, ~0.3 ms when blowing hard. Solved implicitly, which is stable for any length; with
-    //    no mass the speed follows the pressure at once.
-    //    Viscous drag: once the breath stops, the Bernoulli term alone lets the air coast (U = U0 / (1 + U0 t / 2L):
-    //    still ~1 m/s 50 ms later), and that slow jet keeps feeding the bore, so a note's end rang on as a pure
-    //    tone (Q ~120 against the bore's ~70) that glided as the fingers moved. Below the speed at which the flow
-    //    is fully developed over the windway (entry length 0.16 h^2 U / nu = L: ~2.6 m/s for 1 x 28 mm) the
-    //    walls stop it, as plane Poiseuille flow (8 mu L / h^2 per m/s on the core speed: ~8 ms). Faster, the
-    //    boundary layers are thin and the core is inviscid (the flow share below covers them), so the drag fades
-    //    out as (U_fd / U)^2: a few Pa at the softest playing.
-    const float pressure = std::max (0.0f, current.mouthPressure);
-    const float massLength = windwayMass.load (std::memory_order_relaxed) * cfg.windwayLength;  // m
-    if (massLength > 1.0e-6f)
-    {
-        // U' d + a U'^2 = b, with a = dt / 2L, b = U + p dt / (rho L), d = 1 + dt drag / (rho L) (drag at the
-        // previous speed); root written to avoid cancellation.
-        const float dt = 1.0f / (float) rate;
-        const float hw = cfg.windwayHeight;
-        const float developedSpeed = cfg.windwayLength * kKinematicViscosity / (0.16f * hw * hw);  // m/s
-        const float relative = windwaySpeed / std::max (1.0e-3f, developedSpeed);
-        const float drag = windwayFriction.load (std::memory_order_relaxed) * 8.0f * (float) kAirViscosity * cfg.windwayLength
-                           / (hw * hw) / (1.0f + relative * relative);  // Pa per m/s
-        const float a = dt / (2.0f * massLength);
-        const float b = windwaySpeed + pressure * dt / (rho * massLength);
-        const float damped = 1.0f + drag * dt / (rho * massLength);
-        windwaySpeed = 2.0f * b / (damped + std::sqrt (damped * damped + 4.0f * a * b));
-    }
-    else
-    {
-        windwaySpeed = std::sqrt (2.0f * pressure / rho);
-    }
-    const float jetSpeed = windwaySpeed;
-    const float speed = std::max (jetSpeed, 0.5f);
-    const float h = cfg.windwayHeight;
-
-    // Friction: boundary layers grow along the windway walls (laminar, Blasius: displacement thickness
-    // 1.72 sqrt(nu L / U) on each wall) and carry less flow than the jet's core, at most down to fully
-    // developed flow (Poiseuille, 2/3 of the core speed on average). Blowing softly loses the most.
-    float flowShare = 1.0f;
-    const float friction = windwayFriction.load (std::memory_order_relaxed);
-    if (friction > 0.0f)
-    {
-        const float displacement = std::min (h / 6.0f, 1.72f * std::sqrt (kKinematicViscosity * cfg.windwayLength / speed));
-        flowShare = 1.0f - friction * 2.0f * displacement / h;
-    }
-    const float windowVelocity = flowIntoBore / cfg.windowArea;  // Into the pipe
-
-    jetLine[(size_t) jetWrite] = windowVelocity;
-    jetWrite = (jetWrite + 1) & (kJetLineSize - 1);
-    const float convection = jetConvection.load (std::memory_order_relaxed);
-    const float travel = limit (2.0f, (float) kJetLineSize - 4.0f, cfg.windowLength / (convection * speed) * (float) rate);
-    const int whole = (int) travel;
-    const float frac = travel - (float) whole;
-    const float delayed = (1.0f - frac) * jetLine[(size_t) ((jetWrite - whole) & (kJetLineSize - 1))]
-                          + frac * jetLine[(size_t) ((jetWrite - whole - 1) & (kJetLineSize - 1))];
-
-    // Turbulence. One noise signal, in a band centred on a frequency that rises with the jet speed (f ~ U / h:
-    // blowing harder sounds brighter), drives two things:
-    //  - edge noise: a pressure fluctuation of order rho U^2 where the jet hits the edge. It enters the bore at the
-    //    window like the tone does, so the bore's resonances colour it (below the playing threshold it is an airy
-    //    whoosh at the fingered note); part of it also escapes straight out of the window (see radiate below).
-    //  - a small wobble of the jet's deflection, which makes the tone itself slightly unsteady.
-    if ((noiseFilterCountdown--) <= 0)
-    {
-        noiseFilterCountdown = 8;
-        const float centre = limit (300.0f, 0.3f * (float) rate, noiseStrouhal.load (std::memory_order_relaxed) * speed / h);
-        noiseLowA = 1.0f - std::exp (-2.0f * (float) kPi * 1.5f * centre / (float) rate);  // Lowpass above the centre (2 poles)
-        noiseHighA = 1.0f - std::exp (-2.0f * (float) kPi * 0.5f * centre / (float) rate);  // Highpass an octave below
-        noiseNorm = 1.0f / std::sqrt (noiseLowA / (2.0f - noiseLowA));  // Keeps the band's level independent of its centre
-    }
-    noiseLow0 += noiseLowA * (gauss (rng) - noiseLow0);
-    noiseLow += noiseLowA * (noiseLow0 - noiseLow);
-    noiseHigh += noiseHighA * (noiseLow - noiseHigh);
-    const float band = (noiseLow - noiseHigh) * noiseNorm * 1.4f;  // Second pole: ~1.4x to keep the level
-
-    const float amount = breathNoise.load (std::memory_order_relaxed) * std::max (0.0f, current.noiseGain);
-    // Edge noise: of order rho U^2 (below). The edge-dipole law (U^3) let the hiss overtake the tone at the high
-    // pressures of the top notes.
-
-    // Attack chiff: a jet that has just started (its speed well above its ~20 ms average, as after a tongued
-    // attack, not in a slow swell) rolls up a starting vortex and is turbulent, and until the sound in the pipe
-    // steers it across the edge (the oscillation has built up) the edge hears mostly that turbulence. Only a fast
-    // jet becomes turbulent: none below a Reynolds number U h / nu of 1000 (a 1 mm windway: ~200 Pa), fully above
-    // 3000 (~1100 Pa), so gentle attacks start clean and hard ones chiff.
-    slowJetSpeed += slowCoeff * (jetSpeed - slowJetSpeed);
-    const float starting = jetSpeed > 1.0f ? std::max (0.0f, 1.0f - slowJetSpeed / jetSpeed) : 0.0f;
-    const float reynolds = jetSpeed * h / kKinematicViscosity;
-    const float turbulent = limit (0.0f, 1.0f, (reynolds - 1000.0f) / 2000.0f);
-    const float chiff = 1.0f + attackChiff.load (std::memory_order_relaxed) * turbulent * starting * (1.0f - jetLock);
-
-    // Edge noise as the dynamic pressure, rho U^2 (kept at its earlier level for a low note at ~400 Pa, where it was
-    // rho U^2 x sqrt(U / 20 m/s)). That U^2.5 law made the second octave 4-5 dB noisier, relative to its tone, than the
-    // first; recorded Golden and Lof whistles have the same noise floor in both octaves (-66 and -69 dB between the
-    // harmonics at 2.5-6 kHz).
-    constexpr float kEdgeNoiseAt400Pa = 1.14f;  // sqrt(25.8 / 20)
-    const float steadyEdgeNoise = testEdgeNoise * chiff * amount * kEdgeNoise * rho * jetSpeed * jetSpeed * kEdgeNoiseAt400Pa * band;  // Pa
-    const float turbulence = testJetWobble * chiff * amount * 0.15f * band;  // In jet half-widths: a slight unsteadiness, not roughness
-
-    // A jet amplifies disturbances most around one frequency, set by its speed and thickness (Strouhal number
-    // f h / U), and less above and below. Blowing harder moves that band up, which is what lets the higher
-    // register take over. Band-pass (unity gain, no phase shift at the centre), retuned every few samples.
-    if ((jetFilterCountdown--) <= 0)
-    {
-        jetFilterCountdown = 8;
-        const double thinning = std::pow (std::max (0.2, (double) speed / cfg.referenceJetSpeed), (double) jetThinning.load (std::memory_order_relaxed));
-        const double centre = limit (50.0, 0.4 * rate, (double) jetStrouhal.load (std::memory_order_relaxed) * speed / h * thinning);
-        const double w0 = 2.0 * kPi * centre / rate;
-        const double alpha = std::sin (w0) / (2.0 * jetQ.load (std::memory_order_relaxed));
-        const double a0 = 1.0 + alpha;
-        jetB0 = (float) (alpha / a0);
-        jetA1 = (float) (-2.0 * std::cos (w0) / a0);
-        jetA2 = (float) ((1.0 - alpha) / a0);
-        jetHighB0 = (float) ((1.0 + std::cos (w0)) / 2.0 / a0);
-        jetHighB1 = (float) (-(1.0 + std::cos (w0)) / a0);
-        const float flatTop = jetFlatTop.load (std::memory_order_relaxed);
-        jetHighLowA = flatTop > 0.0f ? (float) (1.0 - std::exp (-std::min (3.0, w0 * flatTop))) : 1.0f;
-
-        // Growth exponent alpha_i W at this speed: a slower jet fits more wavelengths of the disturbance into the
-        // window and amplifies it more (limited to 3x slower than the reference, below which the note hardly sounds).
-        const float slow = slowJetGrowth.load (std::memory_order_relaxed);
-        const float exponent = slow > 0.0f ? cfg.jetGrowthExponent * std::pow (std::min (kMaxSlowdown, cfg.referenceJetSpeed / speed), slow)
-                                           : cfg.jetGrowthExponent;
-        // A fast jet grows less at every frequency; a slow one more, but only for long waves (high resonances
-        // lie above its band, where it doesn't amplify: boosting them too makes soft breath squeak).
-        jetAmplification = jetGain.load (std::memory_order_relaxed) * std::exp (std::min (exponent, cfg.jetGrowthExponent));
-        jetSlowBoost = std::exp (std::max (0.0f, exponent - cfg.jetGrowthExponent)) - 1.0f;
-        const float lowReynolds = jetLowReynolds.load (std::memory_order_relaxed);
-        const float reynoldsRatio = lowReynolds * kKinematicViscosity / (speed * h);  // Re_low / Re
-        jetReynoldsShare = lowReynolds > 0.0f ? 1.0f / (1.0f + reynoldsRatio * reynoldsRatio * reynoldsRatio * reynoldsRatio) : 1.0f;
-        jetBoostA = (float) (1.0 - std::exp (-w0));  // One-pole lowpass at the band centre
-    }
-    float filtered = delayed;
-    const float flatAbove = jetFlatAbove.load (std::memory_order_relaxed);
-    if (flatAbove != 0.0f)
-    {
-        auto& st = jetHighState;
-        const float y = jetHighB0 * (delayed + st[1]) + jetHighB1 * st[0] - jetA1 * st[2] - jetA2 * st[3];
-        st[1] = st[0];
-        st[0] = delayed;
-        st[3] = st[2];
-        st[2] = y;
-    }
-    for (int stage = 0; stage < jetStages.load (std::memory_order_relaxed); ++stage)
-    {
-        auto& st = jetState[(size_t) stage];
-        const float y = jetB0 * (filtered - st[1]) - jetA1 * st[2] - jetA2 * st[3];
-        st[1] = st[0];
-        st[0] = filtered;
-        st[3] = st[2];
-        st[2] = y;
-        filtered = y;
-    }
-
-    if (flatAbove != 0.0f)
-    {
-        // Flattened above the centre (Voicing::jetFlatAbove): the high-pass, rolled off from jetFlatTop x the centre.
-        jetHighLow1 += jetHighLowA * (jetHighState[2] - jetHighLow1);
-        jetHighLow2 += jetHighLowA * (jetHighLow1 - jetHighLow2);
-        filtered += flatAbove * jetHighLow2;
-    }
-    // The jet's half-width where it meets the edge: 0.4 h leaving the flue, widening across the window as it becomes
-    // turbulent (plane turbulent jet: ~0.1 per unit distance).
-    const float spreading = std::max (0.0f, jetSpreading.load (std::memory_order_relaxed) + current.spreadingShift);
-    const float jetHalfWidth = 0.4f * h + spreading * turbulent * 0.1f * cfg.windowLength;
-    // The slow jet's extra growth is for long waves (at and below the band centre), not for high resonances.
-    jetBoostLow += jetBoostA * (filtered - jetBoostLow);
-    float grown = jetReynoldsShare * jetAmplification * (filtered + jetSlowBoost * jetBoostLow);
-    if (jetModel.load (std::memory_order_relaxed) == 1)
-    {
-        // The theory's jet: the window's sound over the last ~64 h / U, weighted by the jet's impulse response.
-        const float spacing = std::min (cfg.jetTapStep * h / speed * (float) rate, ((float) kJetLineSize - 8.0f) / (float) Config::kJetTaps);
-        float sum = 0.0f;
-        for (int k = 0; k < Config::kJetTaps; ++k)
-        {
-            const float at = 1.0f + (float) k * spacing;
-            const int tapWhole = (int) at;
-            const float tapFrac = at - (float) tapWhole;
-            sum += cfg.jetTaps[(size_t) k] * ((1.0f - tapFrac) * jetLine[(size_t) ((jetWrite - tapWhole) & (kJetLineSize - 1))]
-                                              + tapFrac * jetLine[(size_t) ((jetWrite - tapWhole - 1) & (kJetLineSize - 1))]);
-        }
-        grown = jetReynoldsShare * jetGain.load (std::memory_order_relaxed) * sum;
-    }
-    const float deflection = h * grown / speed + turbulence * jetHalfWidth * std::min (1.0f, jetSpeed / 20.0f);
-    // A steady pressure difference across the jet bends it on its way: by dp W^2 / (2 rho h U^2) at the edge (a jet
-    // of thickness h accelerated sideways by dp / (rho h) for W / U), so a slow jet meets the edge further off its
-    // centre line than a fast one. Below the speed the lowest note is played at, the bend stays what it is there, and
-    // it levels off at the jet's half-width: a jet bent ever further as the breath falls would miss the edge, and
-    // notes would need more breath to start.
-    const float bendPressure = jetBend.load (std::memory_order_relaxed);
-    float bend = 0.0f;  // No bend set (most presets): no tanh to work out, every sample
-    if (bendPressure != 0.0f)
-    {
-        const float bendSpeed = std::max (speed, cfg.referenceJetSpeed);
-        const float freeBend = bendPressure * cfg.windowLength * cfg.windowLength / (2.0f * rho * h * bendSpeed * bendSpeed);
-        bend = jetHalfWidth * std::tanh (freeBend / jetHalfWidth);
-    }
-    const float edge = cfg.edgeOffset + current.edgeShift + bend;  // Where the jet's centre line meets the edge
-    const float jetFlow = cfg.windowWidth * jetHalfWidth * jetSpeed * flowShare * std::tanh ((deflection - edge) / jetHalfWidth);
-
-    // The edge turbulence comes in bursts as the jet sweeps across the edge (pulsed noise, locked to the tone),
-    // which the ear hears as breathiness in the note rather than as a separate hiss. Below the playing threshold
-    // the jet hardly moves off the edge, so the airy noise stays steady.
-    const float acrossEdge = 1.0f / std::cosh ((deflection - edge) / jetHalfWidth);
-    jetLock += lockCoeff * (std::min (1.0f, std::abs (deflection - edge) / jetHalfWidth) - jetLock);
-    const float pulsing = noisePulsing.load (std::memory_order_relaxed);
-    const float edgeNoise = steadyEdgeNoise * (1.0f - pulsing + pulsing * acrossEdge * acrossEdge);
-    const float jetFlowRate = (jetFlow - lastJetFlow) * (float) rate;
-    lastJetFlow = jetFlow;
-
-    // Pressure the jet produces across the window (jet drive), minus losses from vortices shed at the edge.
-    const float jetDrive = rho * cfg.dipoleLength / cfg.windowArea * jetFlowRate;
-    const float vortexDrop = -vortexLoss.load (std::memory_order_relaxed) * 0.5f * rho * (windowVelocity / 0.6f) * std::abs (windowVelocity / 0.6f);
-    const float source = jetDrive + vortexDrop + edgeNoise + testSource;
-    if (jetLog != nullptr)
-        jetLog->insert (jetLog->end(), { (deflection - edge) / jetHalfWidth, jetFlow, jetDrive, vortexDrop });
-
-    // 3. Window end. The jet's pressure pushes the air in the window (mass M) into the bore:
-    //    p_top = source - M dU/dt, with p_top = p+ + p- and U = (p+ - p-) / Z0, solved for the outgoing p+
-    //    with the trapezoidal rule.
-    const float arrivingTop = arriveLeft[0];
-    //    The radiating outer part adds p_rad = b0 U[n] + w (w from the previous sample) to the window's pressure drop.
-    const bool windowRadiates = testWindowLoss;
-    const float m = windowRadiates ? cfg.windowMass : cfg.windowMassFull, z0 = cfg.boreImpedance;
-    const float b0 = windowRadiates ? cfg.windowRadB0 : 0.0f;
-    const float radiationShare = b0 / z0;
-    const float radiationState = -b0 * flowIntoBore - cfg.windowRadA1 * windowRadPressure;
-    const float outgoing = (source + lastSource - topPressure - (1.0f - m) * arrivingTop + m * z0 * flowIntoBore
-                            - (windowRadiates ? radiationState + windowRadPressure : 0.0f) + radiationShare * arrivingTop)
-                           / (1.0f + m + radiationShare);
-    sendRight[0] = outgoing;
-    topPressure = outgoing + arrivingTop;
-    lastSource = source;
-    flowIntoBore = (outgoing - arrivingTop) / z0;
-    windowRadPressure = windowRadiates ? b0 * flowIntoBore + radiationState : 0.0f;
-    if (windowFlowLog != nullptr)
-        windowFlowLog->push_back (flowIntoBore);
-
     auto radiate = [&] (int junction, float flow)  // Junction 0 is the window; the others the holes and the foot.
     {
         auto& buffer = radiation[junction == 0 ? 0 : 1];
@@ -760,8 +606,266 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
         buffer[(size_t) ((radiationRead + i) & (kRadiationSize - 1))] += flow * (1.0f - f);
         buffer[(size_t) ((radiationRead + i + 1) & (kRadiationSize - 1))] += flow * f;
     };
-    // Out of the window: the air the bore pushes out, plus the edge noise that escapes directly.
-    radiate (0, testWindowRadiation * -flowIntoBore + directNoise.load (std::memory_order_relaxed) * kDirectNoise * edgeNoise * cfg.windowArea / (rho * c));
+
+    const float pressure = std::max (0.0f, current.mouthPressure);
+    // What the Model tab's scope shows of the mouthpiece (the jet's, or for a reed: its opening, flow and pressure drop).
+    float scopeDeflection = 0.0f, scopeJetFlow = 0.0f, scopeDrive = 0.0f, scopeVortex = 0.0f, scopeJetSpeed = 0.0f, scopeFlowShare = 1.0f,
+          scopeTravel = 0.0f, scopeSpeed = 0.5f, scopeEdge = 0.0f, scopeHalfWidth = 0.0f;
+
+    if (cfg.reed)
+    {
+        reedEnd (cfg, pressure, arriveLeft[0], sendRight[0]);
+        scopeDeflection = reedPosition;
+        scopeJetFlow = reedFlow;
+        scopeDrive = pressure - topPressure;
+        scopeJetSpeed = std::sqrt (2.0f * std::abs (pressure - topPressure) / rho);
+        scopeSpeed = std::max (0.5f, scopeJetSpeed);
+        scopeHalfWidth = cfg.reedOpening;
+    }
+    else
+    {
+        // 2. Jet. Breath pressure gives the jet speed; the sound in the window deflects the jet, the deflection
+        //    grows on the way to the edge and arrives there after the jet's travel time.
+        //
+        //    The breath accelerates the air in the windway (mass rho L per unit area) against the pressure it takes
+        //    to leave at that speed (Bernoulli): rho L dU/dt = p - rho U^2 / 2. Time constant L / U: ~1 ms when
+        //    blowing softly, ~0.3 ms when blowing hard. Solved implicitly, which is stable for any length; with
+        //    no mass the speed follows the pressure at once.
+        //    Viscous drag: once the breath stops, the Bernoulli term alone lets the air coast (U = U0 / (1 + U0 t / 2L):
+        //    still ~1 m/s 50 ms later), and that slow jet keeps feeding the bore, so a note's end rang on as a pure
+        //    tone (Q ~120 against the bore's ~70) that glided as the fingers moved. Below the speed at which the flow
+        //    is fully developed over the windway (entry length 0.16 h^2 U / nu = L: ~2.6 m/s for 1 x 28 mm) the
+        //    walls stop it, as plane Poiseuille flow (8 mu L / h^2 per m/s on the core speed: ~8 ms). Faster, the
+        //    boundary layers are thin and the core is inviscid (the flow share below covers them), so the drag fades
+        //    out as (U_fd / U)^2: a few Pa at the softest playing.
+        const float massLength = windwayMass.load (std::memory_order_relaxed) * cfg.windwayLength;  // m
+        if (massLength > 1.0e-6f)
+        {
+            // U' d + a U'^2 = b, with a = dt / 2L, b = U + p dt / (rho L), d = 1 + dt drag / (rho L) (drag at the
+            // previous speed); root written to avoid cancellation.
+            const float dt = 1.0f / (float) rate;
+            const float hw = cfg.windwayHeight;
+            const float developedSpeed = cfg.windwayLength * kKinematicViscosity / (0.16f * hw * hw);  // m/s
+            const float relative = windwaySpeed / std::max (1.0e-3f, developedSpeed);
+            const float drag = windwayFriction.load (std::memory_order_relaxed) * 8.0f * (float) kAirViscosity * cfg.windwayLength
+                               / (hw * hw) / (1.0f + relative * relative);  // Pa per m/s
+            const float a = dt / (2.0f * massLength);
+            const float b = windwaySpeed + pressure * dt / (rho * massLength);
+            const float damped = 1.0f + drag * dt / (rho * massLength);
+            windwaySpeed = 2.0f * b / (damped + std::sqrt (damped * damped + 4.0f * a * b));
+        }
+        else
+        {
+            windwaySpeed = std::sqrt (2.0f * pressure / rho);
+        }
+        const float jetSpeed = windwaySpeed;
+        const float speed = std::max (jetSpeed, 0.5f);
+        const float h = cfg.windwayHeight;
+
+        // Friction: boundary layers grow along the windway walls (laminar, Blasius: displacement thickness
+        // 1.72 sqrt(nu L / U) on each wall) and carry less flow than the jet's core, at most down to fully
+        // developed flow (Poiseuille, 2/3 of the core speed on average). Blowing softly loses the most.
+        float flowShare = 1.0f;
+        const float friction = windwayFriction.load (std::memory_order_relaxed);
+        if (friction > 0.0f)
+        {
+            const float displacement = std::min (h / 6.0f, 1.72f * std::sqrt (kKinematicViscosity * cfg.windwayLength / speed));
+            flowShare = 1.0f - friction * 2.0f * displacement / h;
+        }
+        const float windowVelocity = flowIntoBore / cfg.windowArea;  // Into the pipe
+
+        jetLine[(size_t) jetWrite] = windowVelocity;
+        jetWrite = (jetWrite + 1) & (kJetLineSize - 1);
+        const float convection = jetConvection.load (std::memory_order_relaxed);
+        const float travel = limit (2.0f, (float) kJetLineSize - 4.0f, cfg.windowLength / (convection * speed) * (float) rate);
+        const int whole = (int) travel;
+        const float frac = travel - (float) whole;
+        const float delayed = (1.0f - frac) * jetLine[(size_t) ((jetWrite - whole) & (kJetLineSize - 1))]
+                              + frac * jetLine[(size_t) ((jetWrite - whole - 1) & (kJetLineSize - 1))];
+
+        // Turbulence. One noise signal, in a band centred on a frequency that rises with the jet speed (f ~ U / h:
+        // blowing harder sounds brighter), drives two things:
+        //  - edge noise: a pressure fluctuation of order rho U^2 where the jet hits the edge. It enters the bore at the
+        //    window like the tone does, so the bore's resonances colour it (below the playing threshold it is an airy
+        //    whoosh at the fingered note); part of it also escapes straight out of the window (see radiate below).
+        //  - a small wobble of the jet's deflection, which makes the tone itself slightly unsteady.
+        const float band = breathBand (speed, h);
+
+        const float amount = breathNoise.load (std::memory_order_relaxed) * std::max (0.0f, current.noiseGain);
+        // Edge noise: of order rho U^2 (below). The edge-dipole law (U^3) let the hiss overtake the tone at the high
+        // pressures of the top notes.
+
+        // Attack chiff: a jet that has just started (its speed well above its ~20 ms average, as after a tongued
+        // attack, not in a slow swell) rolls up a starting vortex and is turbulent, and until the sound in the pipe
+        // steers it across the edge (the oscillation has built up) the edge hears mostly that turbulence. Only a fast
+        // jet becomes turbulent: none below a Reynolds number U h / nu of 1000 (a 1 mm windway: ~200 Pa), fully above
+        // 3000 (~1100 Pa), so gentle attacks start clean and hard ones chiff.
+        slowJetSpeed += slowCoeff * (jetSpeed - slowJetSpeed);
+        const float starting = jetSpeed > 1.0f ? std::max (0.0f, 1.0f - slowJetSpeed / jetSpeed) : 0.0f;
+        const float reynolds = jetSpeed * h / kKinematicViscosity;
+        const float turbulent = limit (0.0f, 1.0f, (reynolds - 1000.0f) / 2000.0f);
+        const float chiff = 1.0f + attackChiff.load (std::memory_order_relaxed) * turbulent * starting * (1.0f - jetLock);
+
+        // Edge noise as the dynamic pressure, rho U^2 (kept at its earlier level for a low note at ~400 Pa, where it was
+        // rho U^2 x sqrt(U / 20 m/s)). That U^2.5 law made the second octave 4-5 dB noisier, relative to its tone, than the
+        // first; recorded Golden and Lof whistles have the same noise floor in both octaves (-66 and -69 dB between the
+        // harmonics at 2.5-6 kHz).
+        constexpr float kEdgeNoiseAt400Pa = 1.14f;  // sqrt(25.8 / 20)
+        const float steadyEdgeNoise = testEdgeNoise * chiff * amount * kEdgeNoise * rho * jetSpeed * jetSpeed * kEdgeNoiseAt400Pa * band;  // Pa
+        const float turbulence = testJetWobble * chiff * amount * 0.15f * band;  // In jet half-widths: a slight unsteadiness, not roughness
+
+        // A jet amplifies disturbances most around one frequency, set by its speed and thickness (Strouhal number
+        // f h / U), and less above and below. Blowing harder moves that band up, which is what lets the higher
+        // register take over. Band-pass (unity gain, no phase shift at the centre), retuned every few samples.
+        if ((jetFilterCountdown--) <= 0)
+        {
+            jetFilterCountdown = 8;
+            const double thinning = std::pow (std::max (0.2, (double) speed / cfg.referenceJetSpeed), (double) jetThinning.load (std::memory_order_relaxed));
+            const double centre = limit (50.0, 0.4 * rate, (double) jetStrouhal.load (std::memory_order_relaxed) * speed / h * thinning);
+            const double w0 = 2.0 * kPi * centre / rate;
+            const double alpha = std::sin (w0) / (2.0 * jetQ.load (std::memory_order_relaxed));
+            const double a0 = 1.0 + alpha;
+            jetB0 = (float) (alpha / a0);
+            jetA1 = (float) (-2.0 * std::cos (w0) / a0);
+            jetA2 = (float) ((1.0 - alpha) / a0);
+            jetHighB0 = (float) ((1.0 + std::cos (w0)) / 2.0 / a0);
+            jetHighB1 = (float) (-(1.0 + std::cos (w0)) / a0);
+            const float flatTop = jetFlatTop.load (std::memory_order_relaxed);
+            jetHighLowA = flatTop > 0.0f ? (float) (1.0 - std::exp (-std::min (3.0, w0 * flatTop))) : 1.0f;
+
+            // Growth exponent alpha_i W at this speed: a slower jet fits more wavelengths of the disturbance into the
+            // window and amplifies it more (limited to 3x slower than the reference, below which the note hardly sounds).
+            const float slow = slowJetGrowth.load (std::memory_order_relaxed);
+            const float exponent = slow > 0.0f ? cfg.jetGrowthExponent * std::pow (std::min (kMaxSlowdown, cfg.referenceJetSpeed / speed), slow)
+                                               : cfg.jetGrowthExponent;
+            // A fast jet grows less at every frequency; a slow one more, but only for long waves (high resonances
+            // lie above its band, where it doesn't amplify: boosting them too makes soft breath squeak).
+            jetAmplification = jetGain.load (std::memory_order_relaxed) * std::exp (std::min (exponent, cfg.jetGrowthExponent));
+            jetSlowBoost = std::exp (std::max (0.0f, exponent - cfg.jetGrowthExponent)) - 1.0f;
+            const float lowReynolds = jetLowReynolds.load (std::memory_order_relaxed);
+            const float reynoldsRatio = lowReynolds * kKinematicViscosity / (speed * h);  // Re_low / Re
+            jetReynoldsShare = lowReynolds > 0.0f ? 1.0f / (1.0f + reynoldsRatio * reynoldsRatio * reynoldsRatio * reynoldsRatio) : 1.0f;
+            jetBoostA = (float) (1.0 - std::exp (-w0));  // One-pole lowpass at the band centre
+        }
+        float filtered = delayed;
+        const float flatAbove = jetFlatAbove.load (std::memory_order_relaxed);
+        if (flatAbove != 0.0f)
+        {
+            auto& st = jetHighState;
+            const float y = jetHighB0 * (delayed + st[1]) + jetHighB1 * st[0] - jetA1 * st[2] - jetA2 * st[3];
+            st[1] = st[0];
+            st[0] = delayed;
+            st[3] = st[2];
+            st[2] = y;
+        }
+        for (int stage = 0; stage < jetStages.load (std::memory_order_relaxed); ++stage)
+        {
+            auto& st = jetState[(size_t) stage];
+            const float y = jetB0 * (filtered - st[1]) - jetA1 * st[2] - jetA2 * st[3];
+            st[1] = st[0];
+            st[0] = filtered;
+            st[3] = st[2];
+            st[2] = y;
+            filtered = y;
+        }
+
+        if (flatAbove != 0.0f)
+        {
+            // Flattened above the centre (Voicing::jetFlatAbove): the high-pass, rolled off from jetFlatTop x the centre.
+            jetHighLow1 += jetHighLowA * (jetHighState[2] - jetHighLow1);
+            jetHighLow2 += jetHighLowA * (jetHighLow1 - jetHighLow2);
+            filtered += flatAbove * jetHighLow2;
+        }
+        // The jet's half-width where it meets the edge: 0.4 h leaving the flue, widening across the window as it becomes
+        // turbulent (plane turbulent jet: ~0.1 per unit distance).
+        const float spreading = std::max (0.0f, jetSpreading.load (std::memory_order_relaxed) + current.spreadingShift);
+        const float jetHalfWidth = 0.4f * h + spreading * turbulent * 0.1f * cfg.windowLength;
+        // The slow jet's extra growth is for long waves (at and below the band centre), not for high resonances.
+        jetBoostLow += jetBoostA * (filtered - jetBoostLow);
+        float grown = jetReynoldsShare * jetAmplification * (filtered + jetSlowBoost * jetBoostLow);
+        if (jetModel.load (std::memory_order_relaxed) == 1)
+        {
+            // The theory's jet: the window's sound over the last ~64 h / U, weighted by the jet's impulse response.
+            const float spacing = std::min (cfg.jetTapStep * h / speed * (float) rate, ((float) kJetLineSize - 8.0f) / (float) Config::kJetTaps);
+            float sum = 0.0f;
+            for (int k = 0; k < Config::kJetTaps; ++k)
+            {
+                const float at = 1.0f + (float) k * spacing;
+                const int tapWhole = (int) at;
+                const float tapFrac = at - (float) tapWhole;
+                sum += cfg.jetTaps[(size_t) k] * ((1.0f - tapFrac) * jetLine[(size_t) ((jetWrite - tapWhole) & (kJetLineSize - 1))]
+                                                  + tapFrac * jetLine[(size_t) ((jetWrite - tapWhole - 1) & (kJetLineSize - 1))]);
+            }
+            grown = jetReynoldsShare * jetGain.load (std::memory_order_relaxed) * sum;
+        }
+        const float deflection = h * grown / speed + turbulence * jetHalfWidth * std::min (1.0f, jetSpeed / 20.0f);
+        // A steady pressure difference across the jet bends it on its way: by dp W^2 / (2 rho h U^2) at the edge (a jet
+        // of thickness h accelerated sideways by dp / (rho h) for W / U), so a slow jet meets the edge further off its
+        // centre line than a fast one. Below the speed the lowest note is played at, the bend stays what it is there, and
+        // it levels off at the jet's half-width: a jet bent ever further as the breath falls would miss the edge, and
+        // notes would need more breath to start.
+        const float bendPressure = jetBend.load (std::memory_order_relaxed);
+        float bend = 0.0f;  // No bend set (most presets): no tanh to work out, every sample
+        if (bendPressure != 0.0f)
+        {
+            const float bendSpeed = std::max (speed, cfg.referenceJetSpeed);
+            const float freeBend = bendPressure * cfg.windowLength * cfg.windowLength / (2.0f * rho * h * bendSpeed * bendSpeed);
+            bend = jetHalfWidth * std::tanh (freeBend / jetHalfWidth);
+        }
+        const float edge = cfg.edgeOffset + current.edgeShift + bend;  // Where the jet's centre line meets the edge
+        const float jetFlow = cfg.windowWidth * jetHalfWidth * jetSpeed * flowShare * std::tanh ((deflection - edge) / jetHalfWidth);
+
+        // The edge turbulence comes in bursts as the jet sweeps across the edge (pulsed noise, locked to the tone),
+        // which the ear hears as breathiness in the note rather than as a separate hiss. Below the playing threshold
+        // the jet hardly moves off the edge, so the airy noise stays steady.
+        const float acrossEdge = 1.0f / std::cosh ((deflection - edge) / jetHalfWidth);
+        jetLock += lockCoeff * (std::min (1.0f, std::abs (deflection - edge) / jetHalfWidth) - jetLock);
+        const float pulsing = noisePulsing.load (std::memory_order_relaxed);
+        const float edgeNoise = steadyEdgeNoise * (1.0f - pulsing + pulsing * acrossEdge * acrossEdge);
+        const float jetFlowRate = (jetFlow - lastJetFlow) * (float) rate;
+        lastJetFlow = jetFlow;
+
+        // Pressure the jet produces across the window (jet drive), minus losses from vortices shed at the edge.
+        const float jetDrive = rho * cfg.dipoleLength / cfg.windowArea * jetFlowRate;
+        const float vortexDrop = -vortexLoss.load (std::memory_order_relaxed) * 0.5f * rho * (windowVelocity / 0.6f) * std::abs (windowVelocity / 0.6f);
+        const float source = jetDrive + vortexDrop + edgeNoise + testSource;
+        if (jetLog != nullptr)
+            jetLog->insert (jetLog->end(), { (deflection - edge) / jetHalfWidth, jetFlow, jetDrive, vortexDrop });
+
+        // 3. Window end. The jet's pressure pushes the air in the window (mass M) into the bore:
+        //    p_top = source - M dU/dt, with p_top = p+ + p- and U = (p+ - p-) / Z0, solved for the outgoing p+
+        //    with the trapezoidal rule.
+        const float arrivingTop = arriveLeft[0];
+        //    The radiating outer part adds p_rad = b0 U[n] + w (w from the previous sample) to the window's pressure drop.
+        const bool windowRadiates = testWindowLoss;
+        const float m = windowRadiates ? cfg.windowMass : cfg.windowMassFull, z0 = cfg.boreImpedance;
+        const float b0 = windowRadiates ? cfg.windowRadB0 : 0.0f;
+        const float radiationShare = b0 / z0;
+        const float radiationState = -b0 * flowIntoBore - cfg.windowRadA1 * windowRadPressure;
+        const float outgoing = (source + lastSource - topPressure - (1.0f - m) * arrivingTop + m * z0 * flowIntoBore
+                                - (windowRadiates ? radiationState + windowRadPressure : 0.0f) + radiationShare * arrivingTop)
+                               / (1.0f + m + radiationShare);
+        sendRight[0] = outgoing;
+        topPressure = outgoing + arrivingTop;
+        lastSource = source;
+        flowIntoBore = (outgoing - arrivingTop) / z0;
+        windowRadPressure = windowRadiates ? b0 * flowIntoBore + radiationState : 0.0f;
+        if (windowFlowLog != nullptr)
+            windowFlowLog->push_back (flowIntoBore);
+
+        // Out of the window: the air the bore pushes out, plus the edge noise that escapes directly.
+        radiate (0, testWindowRadiation * -flowIntoBore + directNoise.load (std::memory_order_relaxed) * kDirectNoise * edgeNoise * cfg.windowArea / (rho * c));
+        scopeDeflection = deflection;
+        scopeJetFlow = jetFlow;
+        scopeDrive = jetDrive;
+        scopeVortex = vortexDrop;
+        scopeJetSpeed = jetSpeed;
+        scopeFlowShare = flowShare;
+        scopeTravel = travel;
+        scopeSpeed = speed;
+        scopeEdge = edge;
+        scopeHalfWidth = jetHalfWidth;
+    }
 
     // 4. Junctions inside the bore. Pressure there is the area-weighted sum of the arriving waves, filtered by
     //    the hole's shunt: its open part is a short tube to the outside that lets low frequencies escape (an
@@ -930,11 +1034,11 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
     {
         const int w = scope.written.load (std::memory_order_relaxed);
         const auto i = (size_t) (w & (Scope::size - 1));
-        scope.deflection[i].store (deflection, std::memory_order_relaxed);
-        scope.jetFlow[i].store (jetFlow, std::memory_order_relaxed);
+        scope.deflection[i].store (scopeDeflection, std::memory_order_relaxed);
+        scope.jetFlow[i].store (scopeJetFlow, std::memory_order_relaxed);
         scope.windowFlow[i].store (flowIntoBore, std::memory_order_relaxed);
-        scope.drive[i].store (jetDrive, std::memory_order_relaxed);
-        scope.vortex[i].store (vortexDrop, std::memory_order_relaxed);
+        scope.drive[i].store (scopeDrive, std::memory_order_relaxed);
+        scope.vortex[i].store (scopeVortex, std::memory_order_relaxed);
         scope.sound[i].store (out[0] + out[1], std::memory_order_relaxed);
         scope.written.store (w + 1, std::memory_order_release);
 
@@ -950,15 +1054,15 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
             scopeCountdown = 64;
             scope.rate.store ((float) rate, std::memory_order_relaxed);
             scope.mouthPressure.store (pressure, std::memory_order_relaxed);
-            scope.jetSpeed.store (jetSpeed, std::memory_order_relaxed);
-            scope.flowShare.store (flowShare, std::memory_order_relaxed);
-            scope.travelSamples.store (travel, std::memory_order_relaxed);
+            scope.jetSpeed.store (scopeJetSpeed, std::memory_order_relaxed);
+            scope.flowShare.store (scopeFlowShare, std::memory_order_relaxed);
+            scope.travelSamples.store (scopeTravel, std::memory_order_relaxed);
             scope.growthExponent.store (std::log (jetAmplification / std::max (0.01f, jetGain.load (std::memory_order_relaxed))),
                                         std::memory_order_relaxed);
-            scope.bandCentre.store (jetStrouhal.load (std::memory_order_relaxed) * speed / h, std::memory_order_relaxed);
+            scope.bandCentre.store (jetStrouhal.load (std::memory_order_relaxed) * scopeSpeed / cfg.windwayHeight, std::memory_order_relaxed);
             scope.slowBoost.store (jetSlowBoost, std::memory_order_relaxed);
-            scope.edge.store (edge, std::memory_order_relaxed);
-            scope.halfWidth.store (jetHalfWidth, std::memory_order_relaxed);
+            scope.edge.store (scopeEdge, std::memory_order_relaxed);
+            scope.halfWidth.store (scopeHalfWidth, std::memory_order_relaxed);
             const int count = std::min (n + 1, Scope::maxJunctions);
             for (int j = 0; j < count; ++j)
             {
@@ -970,7 +1074,7 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
         }
     }
 
-    jetVelocity.store (jetSpeed, std::memory_order_relaxed);
+    jetVelocity.store (scopeJetSpeed, std::memory_order_relaxed);
 }
 
 void WhistleModel::render (float* out, int numSamples)

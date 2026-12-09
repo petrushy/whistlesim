@@ -1,0 +1,157 @@
+{
+  "format": "warbl-whistle",
+  "version": 1,
+  "name": "Reed pipe in D (simple reed)",
+  "bore": {
+    "length_mm": 285.33,
+    "diameterTop_mm": 10.0,
+    "diameterFoot_mm": 10.0,
+    "wallThickness_mm": 3.0,
+    "wallLoss": 1.1,
+    "headLength_mm": 0.0,
+    "headDiameter_mm": 10.0,
+    "headStraightLength_mm": 0.0,
+    "slide_mm": 0.0
+  },
+  "holes": [
+    {
+      "name": "L1",
+      "position_mm": 132.81,
+      "diameter_mm": 3.88
+    },
+    {
+      "name": "L2",
+      "position_mm": 159.86,
+      "diameter_mm": 5.52
+    },
+    {
+      "name": "L3",
+      "position_mm": 177.11,
+      "diameter_mm": 5.52
+    },
+    {
+      "name": "R1",
+      "position_mm": 204.4,
+      "diameter_mm": 5.52
+    },
+    {
+      "name": "R2",
+      "position_mm": 215.3,
+      "diameter_mm": 5.52
+    },
+    {
+      "name": "R3",
+      "position_mm": 237.48,
+      "diameter_mm": 4.93
+    }
+  ],
+  "bellClosesFoot": false,
+  "fingeringChart": "whistle",
+  "referenceA_Hz": 440.0,
+  "chartTranspose": 0,
+  "tuning": {
+    "temperament": "best for the keys",
+    "towardEqual": 0.5,
+    "majorKeys": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "minorKeys": [
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0
+    ],
+    "fingerings": {},
+    "topHoleFor": "high D",
+    "tuneHoleSizes": true,
+    "shapeHead": false,
+    "breathPosition": [
+      0.35,
+      0.1
+    ],
+    "useLearnedBreath": false,
+    "customCents": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "learnedBreath_Pa": {},
+    "weights": {},
+    "lowestNote": "D4"
+  },
+  "fipple": {
+    "windwayHeight_mm": 1.0,
+    "windwayLength_mm": 18.0,
+    "windowLength_mm": 5.0,
+    "windowWidth_mm": 8.0,
+    "edgeOffset_mm": 0.15
+  },
+  "mouthpiece": "reed",
+  "reed": {
+    "opening_mm": 0.4,
+    "width_mm": 10.0,
+    "closingPressure_Pa": 3000.0,
+    "frequency_Hz": 2000.0,
+    "damping": 0.35,
+    "area_mm2": 50.0
+  },
+  "voicing": {
+    "jetStrouhal": 0.02,
+    "jetConvection": 0.6,
+    "breathNoise": 0.05,
+    "outputGain_dB": 0.0,
+    "directNoise": 0.0,
+    "windwayMass": 1.0,
+    "windwayFriction": 1.0,
+    "vortexLoss": 0.6,
+    "attackChiff": 0.0,
+    "fingerGapDamping": 0.0,
+    "jetGain": 1.0,
+    "slowJetGrowth": 0.25,
+    "jetStages": 1,
+    "breathScale": 1.47,
+    "breathCurve": 0.62,
+    "jetLowReynolds": 0.0,
+    "jetFlatAbove": 0.0,
+    "jetFlatTop": 0.0,
+    "jetSpreading": 3.0,
+    "jetModel": 0,
+    "jetThinning": 0.0,
+    "jetCutoff": 0.3,
+    "jetBend_Pa": 0.0,
+    "fingerTap": 0.2,
+    "fingerSoftness_ms": 4.0,
+    "bodyKnock": 0.1,
+    "bodyPitch_Hz": 900.0,
+    "bodyRing": 12.0,
+    "reedModel": 0
+  }
+}
