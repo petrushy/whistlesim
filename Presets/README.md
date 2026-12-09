@@ -114,10 +114,22 @@ Where each comes from, and how its voicing was found:
 - **Reed pipe in D (simple reed), (moving reed)**: an experiment, not a model of any particular instrument. The
   WARBL's six-hole whistle fingering on a 10 mm cylindrical cane-like bore (3 mm walls), with a single beating reed at
   the closed top instead of the fipple (Geometry::mouthpiece). A closed cylinder sounds a quarter wavelength, so the
-  whistle-length body plays an octave below a whistle, D4 to C#5, and it overblows to the twelfth, not the octave:
-  only the first register is its own (the chart's upper octaves count nowhere, `inRange`). The hole layout started as
-  the cylindrical whistle's and was tuned to the played pitch (`WhistleCheck playtune`), each preset on its own: the
-  moving reed plays ~40 c flatter on the same tube. The reed: 0.4 mm slit at rest, 10 mm wide, shut by 3 kPa (a soft,
+  whistle-length body plays an octave below a whistle, D4 to C#5, and it overblows to the twelfth, not the octave.
+  A reed doesn't change register with breath (it plays the bore's strongest resonance), so the left thumb is a
+  register key, as on a clarinet: covered, the low register; lifted, the same fingering a twelfth up, A5 to F#6 (the
+  "register key" chart; D#5-G#5 are missing, as on a clarinet without its extra keys). The thumb hole is a 2 mm vent
+  ~6 cm below the reed, near where the twelfth's pressure is low and the low note's high. Opened alone it barely
+  helps: the reed stayed in its low register. What tips it is the loss in the air rushing through the small hole,
+  which grows with its speed (`holeFlowLoss`, the window's edge loss at the flow's amplitude; Dalmont et al. 2002,
+  Szwarcberg et al. 2024): it damps the low note, and the reed takes the twelfth. The loss acts on every open hole,
+  which pulls the low notes flatter than their twelfths; at 1 the tuner couldn't bring the registers together
+  (26 c rms), at 0.5 (used) both registers still sound. Tuned to the played pitch (`WhistleCheck playtune`), each
+  preset on its own: 20-21 c rms, the low notes up to ~30 c flat against twelfths near pitch (before the register
+  key, one register, ~7 c). The cross-fingered C natural is left out of the tuning: with the hole loss it doesn't
+  speak on the moving reed. The moving reed plays ~75 c below its resonances (the simple reed ~20), so the tuner
+  leaves out its high A (thumb off, all covered: its resonance is beyond the tuner's 80 c reach), which still plays
+  in breath sweeps (879 Hz from ~1.2 to 3.7 kPa); its C# plays ~55 c flat. Breath sweeps with the thumb off: every
+  scale note in its twelfth from ~1.2 kPa until the reed shuts at ~4 kPa. The reed: 0.4 mm slit at rest, 10 mm wide, shut by 3 kPa (a soft,
   folk-pipe reed rather than a clarinet's ~10 kPa), so its notes speak from ~1.2 kPa and keep sounding as it beats up
   to 5-8 kPa. The simple reed has no mass; the moving reed is a 3 kHz mass-spring, damped heavily (q 1, as by a lip:
   lighter damping, q 0.35, let the reed's own resonance compete with the bore's high resonances and the notes needed
@@ -125,7 +137,7 @@ Where each comes from, and how its voicing was found:
   most of its flatness). WARBL's breath is scaled up and spread (breath scale 1.47, curve 0.62): a gentle 300 Pa of
   WARBL breath gives ~1.3 kPa, just speaking, a strong 1.5 kPa gives ~3.5 kPa. Played on 2026-12-08: both
   playable and reed-like, with a technique of their own; the simple reed a bit nasal, the moving reed more like a
-  saxophone or clarinet.
+  saxophone or clarinet (before the register key: its twelfths are unplayed).
 - **Conical reed pipe in D**: the same fingering on a narrow cone, 3.2 mm under the reed to 16 mm at the foot,
   ~19 cm long, sounding D5-C#6 (an open pipe's pitch: a cone closed at its tip has all the harmonics, not only the
   odd ones, H2 ~7 dB below H1). The moving reed with a small slit (3 x 0.15 mm), as a narrow bore needs. A
@@ -138,7 +150,12 @@ Where each comes from, and how its voicing was found:
   it and played 20-75 c sharp of the tuner's resonances. Tuned to the played pitch (`playtune head=0`, repeated until
   it settled). The tone is mellow (H7-H10 ~44 dB down) with little change in level over a swell. Breath scale 1,
   curve 0.5 (a gentle 400 Pa of WARBL breath gives ~1.4 kPa, 1.4 kPa ~2.6); output +11.5 dB, as the small slit
-  passes little air. Unplayed.
+  passes little air. Played 2026-12-08: "a bit dull but OK-ish", but no way to the second octave. A register vent
+  doesn't fix it yet: with these holes, once fingers lift, the cone's second resonance is 100-370 c sharp of the
+  octave (it is cut off a quarter of the way from its tip, and short sounding lengths make a cut-off cone ever less
+  harmonic), so there is no octave to jump to. Octaves would need a nearly complete cone with larger holes, retuned
+  from scratch. A larger reed (8 x 0.3 mm, ten times the sound inside) was much brighter, H2 as strong as H1, but
+  played ~60 c flat and needs that retune too.
 
 ## Loudness and finger impact
 

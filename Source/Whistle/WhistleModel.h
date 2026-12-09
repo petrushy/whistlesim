@@ -81,6 +81,7 @@ public:
     std::atomic<float> vortexLoss { 1.0f };  // See Voicing
     std::atomic<float> attackChiff { 0.0f };  // See Voicing
     std::atomic<float> fingerGapDamping { 0.0f };  // See Voicing
+    std::atomic<float> holeFlowLoss { 0.0f };      // See Voicing
     std::atomic<float> jetGain { 1.0f };  // See Voicing
     std::atomic<float> slowJetGrowth { 0.0f };  // See Voicing
     std::atomic<float> breathScale { 1.0f };  // See Voicing (applied by the caller to WARBL's breath)
@@ -195,7 +196,7 @@ private:
         // Per hole (full size): inner air mass (chimney and inner end correction) and outer air mass (outer end
         // correction, b / 2) in kg/m^4, the radiation resistance rho c / A in parallel with the outer mass
         // (Pa s/m^3), and the chimney's compliance when covered (m^3/Pa).
-        std::array<double, kNumHoles> holeInnerMass {}, holeOuterMass {}, holeRadiationResistance {}, holeCompliance {};
+        std::array<double, kNumHoles> holeInnerMass {}, holeOuterMass {}, holeRadiationResistance {}, holeCompliance {}, holeArea {};
         // A partly open hole as a finger hovering at height d over it: d = gapHeight / (1 / openness - 1) (m), and
         // the viscous resistance of the ring-shaped gap, gapViscous / d^3 (Pa s/m^3).
         std::array<double, kNumHoles> holeGapHeight {}, holeGapViscous {};
@@ -252,6 +253,8 @@ private:
     struct HoleFilter
     {
         double open = -1.0, gapDamping = -1.0;
+        double flowResistance = 0.0;  // The flow loss's resistance the filter was made with (Pa s / m^3)
+        double flowAmplitude = 0.0;   // The open branch's flow, peak followed (m^3 / s)
         double gj = 0.0;  // The bore's admittance at the junction
         double num[4] {}, flowNum[4] {}, den[4] {};
     };

@@ -68,16 +68,16 @@ const std::vector<ChartFingering>& chartFor (FingeringChart);
 
 // Changes the chart, opening the holes it needs and plugging the ones it doesn't: the recorder chart uses all eight
 // (a whistle gets a thumb hole and L1, or R4, at starting places for the tuner); the whistle chart six front holes
-// (no thumb; L2-R4 if R4 is open, else L1-R3). Returns the names of the holes opened and plugged, e.g.
+// (no thumb; L2-R4 if R4 is open, else L1-R3); the register key chart those six and a small thumb vent. Returns the names of the holes opened and plugged, e.g.
 // "opened LT, L1", empty if none changed.
 std::string setChart (Geometry&, FingeringChart);
 
 // A fingering's name in the tuning goal (TuningGoal::fingerings): note name and pattern, e.g. "high D xxxxxx".
 std::string fingeringId (const ChartFingering&);
 
-// Whether the fingering is one of this instrument's notes at all: a reed pipe has one register (no register vent:
-// a cylinder overblows to the twelfth, and a cone with a mouthpiece chamber stays in its low register), so the
-// chart's upper octaves aren't its notes. Notes that aren't count nowhere.
+// Whether the fingering is one of this instrument's notes at all: a reed pipe plays one register unless its chart
+// has a register key (a reed doesn't change register with breath), so the whistle chart's upper octaves aren't its
+// notes. Notes that aren't count nowhere.
 bool inRange (const Geometry&, const ChartFingering&);
 
 // Whether the tuner and the error figures count this fingering: the chart's default unless the goal says otherwise.

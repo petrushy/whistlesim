@@ -163,6 +163,8 @@ void WhistleModel::resetState()
     for (auto& f : lossLeft) f = {};
     for (auto& st : holeState)
         st.fill (0.0f);
+    for (auto& filter : holeFilters)
+        filter.flowAmplitude = 0.0;
     jetLine.fill (0.0f);
     noiseLow0 = noiseLow = noiseHigh = 0.0f;
     noiseFilterCountdown = 0;
@@ -199,6 +201,7 @@ void WhistleModel::setVoicing (const Voicing& v)
     windwayMass = v.windwayMass;
     windwayFriction = v.windwayFriction;
     vortexLoss = v.vortexLoss;
+    holeFlowLoss = std::max (0.0f, v.holeFlowLoss);
     attackChiff = v.attackChiff;
     fingerGapDamping = v.fingerGapDamping;
     jetGain = v.jetGain;
@@ -236,6 +239,7 @@ Voicing WhistleModel::getVoicing() const
     v.windwayMass = windwayMass.load();
     v.windwayFriction = windwayFriction.load();
     v.vortexLoss = vortexLoss.load();
+    v.holeFlowLoss = holeFlowLoss.load();
     v.attackChiff = attackChiff.load();
     v.fingerGapDamping = fingerGapDamping.load();
     v.jetGain = jetGain.load();
@@ -386,6 +390,7 @@ void WhistleModel::buildConfig (const Geometry& g, Config& out) const
         out.holeInnerMass[(size_t) i] = kAirDensity * std::max (g.holeEffectiveLength (i) - outer, 0.0001) / area;
         out.holeOuterMass[(size_t) i] = kAirDensity * outer / area;
         out.holeRadiationResistance[(size_t) i] = kAirDensity * kSpeedOfSound / area;
+        out.holeArea[(size_t) i] = area;
         out.holeCompliance[(size_t) i] = area * std::max (g.wallThickness, 0.0003) / (kAirDensity * kSpeedOfSound * kSpeedOfSound);  // As in Acoustics
         // The finger as in the physical hole response (SensorResponse.h): the gap adds a chimney length
         // b^2 ln(R / b) / (2 d), R the fingertip's radius; air flows through it radially (Poiseuille between plates:
@@ -880,6 +885,7 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
     //    admittance at the junction and Y the hole's, p = sum G / (G + Y): third order in s, bilinear transform
     //    per sample (openness changes). The open branch's own flow is what radiates.
     const double bilinearK = 2.0 * rate;
+    const double flowRelease = std::exp (-1.0 / (0.005 * rate));
     auto bilinear = [bilinearK] (double c0, double c1, double c2, double c3, double* out)  // c0 + c1 s + c2 s^2 + c3 s^3
     {
         const double k = bilinearK, a0 = c0, a1 = c1 * k, a2 = c2 * k * k, a3 = c3 * k * k * k;
@@ -903,7 +909,25 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
             const double open = limit (0.0, 1.0, (double) current.openness[(size_t) hole]);
             const double gapDamping = fingerGapDamping.load (std::memory_order_relaxed);
             auto& filter = holeFilters[(size_t) jn];
-            if (! exactlyEqual (open, filter.open) || ! exactlyEqual (gapDamping, filter.gapDamping))
+
+            // The flow loss: air leaving or entering the hole separates from its edge and its jet's energy is lost,
+            // a drop of 1/2 rho (v / 0.6)^2 with v the speed through the open part. For a flow of amplitude v^ its
+            // share at the sound's frequency acts as a resistance (4 / 3 pi) rho v^ / 0.36 (describing function), in
+            // series with the hole's air mass. The amplitude is the open branch's flow, peak followed with a 5 ms
+            // release; the filter is remade when the resistance moves by more than 2 %.
+            double flowResistance = 0.0;
+            const double flowLoss = holeFlowLoss.load (std::memory_order_relaxed);
+            if (flowLoss > 0.0 && open > 0.0)
+            {
+                const double openArea = open * cfg.holeArea[(size_t) hole];
+                const double speed = filter.flowAmplitude / openArea;
+                // In the open-branch formula below a series resistance enters as open x resistance.
+                flowResistance = open * flowLoss * 4.0 / (3.0 * kPi) * rho * speed / (0.36 * openArea);
+                if (std::abs (flowResistance - filter.flowResistance) <= 0.02 * filter.flowResistance)
+                    flowResistance = filter.flowResistance;
+            }
+            if (! exactlyEqual (open, filter.open) || ! exactlyEqual (gapDamping, filter.gapDamping)
+                || ! exactlyEqual (flowResistance, filter.flowResistance))
             {
                 // Remade only when the openness or the gap damping changed (the rest is the geometry's).
                 const double mi = cfg.holeInnerMass[(size_t) hole], mr = cfg.holeOuterMass[(size_t) hole];
@@ -923,6 +947,7 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
                     const double gap = cfg.holeGapHeight[(size_t) hole] / (1.0 / open - 1.0);
                     orv = std::min (1.0e15, gapDamping * open * cfg.holeGapViscous[(size_t) hole] / (gap * gap * gap));
                 }
+                orv += flowResistance;
 
                 // Open branch Y_o = open (r + s mr) / (mi mr s^2 + ((mi + mr) r + orv mr) s + orv r), covered part s C.
                 // p / sum = G Do / D, open-branch flow / sum = G open (r + s mr) / D, with Do the open branch's
@@ -933,6 +958,7 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
                 bilinear (gjNow * d0 + open * r, gjNow * d1 + compliance * d0 + open * mr, gjNow * d2 + compliance * d1, compliance * d2, filter.den);
                 filter.open = open;
                 filter.gapDamping = gapDamping;
+                filter.flowResistance = flowResistance;
                 filter.gj = gjNow;
             }
             const double gj = filter.gj;
@@ -949,6 +975,7 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
             const double flow = (flowNum[0] * x0 + flowNum[1] * st[0] + flowNum[2] * st[1] + flowNum[3] * st[2]
                                  - den[1] * st[6] - den[2] * st[7] - den[3] * st[8]) / den[0];
             st = { x0, st[0], st[1], pNew, st[3], st[4], flow, st[6], st[7] };
+            filter.flowAmplitude = std::max (std::abs (flow), filter.flowAmplitude * flowRelease);
             p = (float) pNew;
 
             radiate (jn, testBodyRadiation * (float) flow);

@@ -152,6 +152,8 @@ std::vector<int> chartHoles (const Geometry& g)
             holes.push_back (i);
         return holes;
     }
+    if (g.chart == FingeringChart::registerKey && g.holes[0].enabled)  // The thumb first, then the front holes
+        holes.push_back (0);
     for (int i = 1; i < kNumHoles; ++i)  // Front holes, top first
         if (g.holes[(size_t) i].enabled)
             holes.push_back (i);
@@ -208,6 +210,17 @@ std::string setChart (Geometry& g, FingeringChart chart)
         open (0, h[1].position - 0.25 * (h[2].position - h[1].position), 0.8 * h[1].diameter);
         if (! h[7].enabled)
             open (7, std::min (h[6].position + (h[6].position - h[5].position), g.boreLength - 0.02), 0.85 * h[6].diameter);
+    }
+    else if (chart == FingeringChart::registerKey)
+    {
+        // The register vent: small, a little above the top finger hole, near where the second register's pressure
+        // is low and the low note's high (a start; the tuner leaves its place and size to the maker).
+        open (0, 0.8 * h[(size_t) std::max (1, firstFrontHole (g))].position, 0.0015);
+        int front = 0;
+        for (int i = 1; i < kNumHoles; ++i)
+            front += h[(size_t) i].enabled ? 1 : 0;
+        if (front > 6)
+            plug (h[7].enabled ? 1 : 7);
     }
     else
     {
@@ -276,9 +289,27 @@ const std::vector<ChartFingering>& chartFor (FingeringChart chart)
         { "top C", "pxooxxoo", 24, 3 },                     { "top C#", "pxoxxoxox", 25, 3 },      { "top D", "pxoxxoxo", 26, 3 },
     };
 
+    // Register key (cylindrical reed pipes): finger 0 is the thumb hole, a register vent like a clarinet's register
+    // key, then the whistle's six. A cylinder closed at the reed overblows to the twelfth (its second resonance is 3x
+    // the first), so the second register is the same fingering with the thumb off, a twelfth up: D4-C#5 then A5-G#6,
+    // with a gap between (a clarinet fills it with extra keys). The vent's place and size are the maker's; the tuner
+    // sets the front holes, which on a cylinder serve both registers. A cone would overblow to the octave, but needs
+    // a nearly complete cone with large holes for its octaves to line up.
+    static const std::vector<ChartFingering> registerKey {
+        { "D", "xxxxxxx", 0, 1, bore },          { "E", "xxxxxxo", 2, 1, 6 },           { "F#", "xxxxxoo", 4, 1, 5 },
+        { "G", "xxxxooo", 5, 1, 4 },             { "A", "xxxoooo", 7, 1, 3 },           { "B", "xxooooo", 9, 1, 2 },
+        // The cross-fingered C natural is shown but left out: with the holes' flow loss it doesn't speak on the moving
+        // reed pipe (a cross-fingering is weak in a reed's low register; the Tuning tab can count it).
+        { "C nat", "xoxxooo", 10, 1, none, 1, false },  { "C#", "xoooooo", 11, 1, 1 },
+        { "high A", "oxxxxxx", 19, 2 },          { "high B", "oxxxxxo", 21, 2 },        { "high C#", "oxxxxoo", 23, 2 },
+        { "top D", "oxxxooo", 24, 2 },           { "top E", "oxxoooo", 26, 2 },         { "top F#", "oxooooo", 28, 2 },
+        { "top G", "ooxxooo", 29, 2, none, none, false }, { "top G#", "ooooooo", 30, 2, none, none, false },
+    };
+
     switch (chart)
     {
         case FingeringChart::baroqueRecorder: return recorder;
+        case FingeringChart::registerKey: return registerKey;
         case FingeringChart::whistle: break;
     }
     return whistle;
@@ -293,9 +324,9 @@ bool inRange (const Geometry& g, const ChartFingering& c)
 {
     // A reed plays the bore's strongest resonance, whatever the breath (a jet's speed is what picks a flute's
     // register). A cylinder's second register is the twelfth; a cone's is the octave, but with a mouthpiece chamber
-    // that keeps the low register steady it stays there, as a saxophone does without its octave key. Reed pipes have
-    // no register vent yet: one register.
-    return g.mouthpiece != Mouthpiece::reed || c.reg < 2;
+    // that keeps the low register steady it stays there, as a saxophone does without its octave key. So a reed pipe
+    // has one register unless its chart opens a register vent (the register key chart).
+    return g.mouthpiece != Mouthpiece::reed || c.reg < 2 || g.chart == FingeringChart::registerKey;
 }
 
 bool fingeringCounts (const Geometry& g, const ChartFingering& c)

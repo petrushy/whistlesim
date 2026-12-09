@@ -224,11 +224,14 @@ InstrumentPage::InstrumentPage (AudioEngine& a) : audio (a)
 
     chartBox.addItem ("Whistle fingering", 1);
     chartBox.addItem ("Recorder fingering (baroque)", 2);
+    chartBox.addItem ("Register key on the thumb (reed pipes)", 3);
     chartBox.setTooltip ("Which fingering chart the Tuning workshop's table and tuner use. The sound never uses a chart.");
     chartBox.onChange = [this]
     {
         const int id = chartBox.getSelectedId();
-        const auto changed = whistle::setChart (geometry, id == 2 ? whistle::FingeringChart::baroqueRecorder : whistle::FingeringChart::whistle);
+        const auto changed = whistle::setChart (geometry, id == 2   ? whistle::FingeringChart::baroqueRecorder
+                                                          : id == 3 ? whistle::FingeringChart::registerKey
+                                                                    : whistle::FingeringChart::whistle);
         refreshSliders();
         geometryChanged();
         if (onChartHolesChanged != nullptr && ! changed.empty())
@@ -326,7 +329,10 @@ InstrumentPage::InstrumentPage (AudioEngine& a) : audio (a)
                 rows[r].label->setEnabled (on);
             }
         }
-        chartBox.setSelectedId (geometry.chart == whistle::FingeringChart::baroqueRecorder ? 2 : 1, juce::dontSendNotification);
+        chartBox.setSelectedId (geometry.chart == whistle::FingeringChart::baroqueRecorder ? 2
+                                : geometry.chart == whistle::FingeringChart::registerKey ? 3
+                                                                                          : 1,
+                                juce::dontSendNotification);
 
         bellButton.setToggleState (geometry.bellClosesFoot, juce::dontSendNotification);
     });
@@ -377,6 +383,11 @@ InstrumentPage::InstrumentPage (AudioEngine& a) : audio (a)
             [&model] (double v) { model.breathNoise = (float) v; }, false)
         .setTooltip ("Turbulence of the air jet inside the mouthpiece, a share of the flow through the slit: it grows with the "
                      "breath and goes into the bore, so the bore's resonances colour it.");
+    addRow ("Hole flow loss", 0.0, 3.0, 0.05, "", [&model] { return (double) model.holeFlowLoss.load(); },
+            [&model] (double v) { model.holeFlowLoss = (float) v; }, false)
+        .setTooltip ("Loss in the air rushing in and out of the holes, which grows with its speed. It is what makes the register key "
+                     "work: in the small vent it damps the low note so the reed jumps to the next register. 0 = off; the reed pipes "
+                     "use 1 (the edge-separation loss as at a whistle's window).");
 
     addHeading ("Voicing (jet behaviour)", Group::fipple);
     addRow ("Jet response (Strouhal f h/U)", 0.008, 0.05, 0.001, "", [&model] { return (double) model.jetStrouhal.load(); },

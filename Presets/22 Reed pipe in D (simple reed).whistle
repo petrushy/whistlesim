@@ -3,7 +3,7 @@
   "version": 1,
   "name": "Reed pipe in D (simple reed)",
   "bore": {
-    "length_mm": 285.33,
+    "length_mm": 288.29,
     "diameterTop_mm": 10.0,
     "diameterFoot_mm": 10.0,
     "wallThickness_mm": 3.0,
@@ -15,38 +15,43 @@
   },
   "holes": [
     {
+      "name": "LT",
+      "position_mm": 58.52,
+      "diameter_mm": 2.0
+    },
+    {
       "name": "L1",
-      "position_mm": 132.81,
-      "diameter_mm": 3.88
+      "position_mm": 130.11,
+      "diameter_mm": 3.93
     },
     {
       "name": "L2",
-      "position_mm": 159.86,
+      "position_mm": 163.62,
       "diameter_mm": 5.52
     },
     {
       "name": "L3",
-      "position_mm": 177.11,
+      "position_mm": 178.21,
       "diameter_mm": 5.52
     },
     {
       "name": "R1",
-      "position_mm": 204.4,
+      "position_mm": 203.57,
       "diameter_mm": 5.52
     },
     {
       "name": "R2",
-      "position_mm": 215.3,
+      "position_mm": 215.33,
       "diameter_mm": 5.52
     },
     {
       "name": "R3",
-      "position_mm": 237.48,
+      "position_mm": 240.36,
       "diameter_mm": 4.93
     }
   ],
   "bellClosesFoot": false,
-  "fingeringChart": "whistle",
+  "fingeringChart": "register key",
   "referenceA_Hz": 440.0,
   "chartTranspose": 0,
   "tuning": {
@@ -152,6 +157,7 @@
     "bodyKnock": 0.1,
     "bodyPitch_Hz": 900.0,
     "bodyRing": 12.0,
-    "reedModel": 0
+    "reedModel": 0,
+    "holeFlowLoss": 0.5
   }
 }

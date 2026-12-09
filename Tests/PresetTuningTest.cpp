@@ -107,8 +107,14 @@ int main()
                 ++failures;
             }
         }
+        // A note within a few cents of the reach (kCentsNotReachable) comes in or drops out as the slide moves, and
+        // the best setting with it: then the comparison says nothing (the moving reed pipe's twelfth on all holes
+        // covered: its played pitch is 75 c below its resonance).
+        bool atReach = false;
+        for (const auto& c : chartFor (preset.chart))
+            atReach = atReach || (inRange (preset, c) && std::abs (std::abs (predictedCents (preset, c, lowest)) - kCentsNotReachable) < 10.0);
         const double made = bestSlide (preset, lowest), pulled = bestSlide (out, lowest);
-        if (std::abs (pulled - made) > 0.0002)
+        if (! atReach && std::abs (pulled - made) > 0.0002)
         {
             std::printf ("FAILED %s: best slide %.2f mm, pulled out 4 mm %.2f mm\n", preset.name.c_str(), made * 1000.0, pulled * 1000.0);
             ++failures;

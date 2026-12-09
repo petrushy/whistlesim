@@ -110,7 +110,9 @@ json::Value toValue (const Instrument& instrument)
     }
     root.set ("holes", holes);
     root.set ("bellClosesFoot", g.bellClosesFoot);
-    root.set ("fingeringChart", g.chart == FingeringChart::baroqueRecorder ? "recorder (baroque)" : "whistle");
+    root.set ("fingeringChart", g.chart == FingeringChart::baroqueRecorder ? "recorder (baroque)"
+                              : g.chart == FingeringChart::registerKey   ? "register key"
+                                                                         : "whistle");
     root.set ("referenceA_Hz", g.referenceA);
     root.set ("chartTranspose", g.chartTranspose);
 
@@ -189,6 +191,8 @@ json::Value toValue (const Instrument& instrument)
     set (voicing, "vortexLoss", v.vortexLoss);
     set (voicing, "attackChiff", v.attackChiff);
     set (voicing, "fingerGapDamping", v.fingerGapDamping);
+    if (v.holeFlowLoss > 0.0f)  // Only where it is used (reed pipes' register vents); off elsewhere
+        set (voicing, "holeFlowLoss", v.holeFlowLoss);
     set (voicing, "jetGain", v.jetGain);
     set (voicing, "slowJetGrowth", v.slowJetGrowth);
     voicing.set ("jetStages", v.jetStages);
@@ -275,7 +279,9 @@ std::optional<Instrument> fromValue (const json::Value& root, std::string& error
     {
         const auto chart = root["fingeringChart"].toString();
         oldHarjedalChart = startsWith (chart, "harjedalspipa");
-        g.chart = startsWith (chart, "recorder") ? FingeringChart::baroqueRecorder : FingeringChart::whistle;
+        g.chart = startsWith (chart, "recorder") ? FingeringChart::baroqueRecorder
+                : startsWith (chart, "register")    ? FingeringChart::registerKey
+                                                 : FingeringChart::whistle;
     }
     if (root.has ("referenceA_Hz"))
         g.referenceA = root["referenceA_Hz"].toDouble();
@@ -361,6 +367,7 @@ std::optional<Instrument> fromValue (const json::Value& root, std::string& error
     read (voicing, "vortexLoss", instrument.voicing.vortexLoss);
     read (voicing, "attackChiff", instrument.voicing.attackChiff);
     read (voicing, "fingerGapDamping", instrument.voicing.fingerGapDamping);
+    read (voicing, "holeFlowLoss", instrument.voicing.holeFlowLoss);
     // Files from before these existed keep the jet they were made with (the Voicing defaults).
     read (voicing, "jetGain", instrument.voicing.jetGain);
     read (voicing, "slowJetGrowth", instrument.voicing.slowJetGrowth);

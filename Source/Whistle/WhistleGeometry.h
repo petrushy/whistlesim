@@ -39,7 +39,9 @@ struct ToneHole
 enum class FingeringChart
 {
     whistle,          // Six holes, L1-R3 (also the Härjedalspipa's: its scale is a tuning, Temperament::harjedal...)
-    baroqueRecorder   // Thumb and seven holes, baroque fingering
+    baroqueRecorder,  // Thumb and seven holes, baroque fingering
+    registerKey       // A cylindrical reed pipe's: the whistle's six holes, and the thumb hole as a register vent (a
+                      // clarinet's register key): covered the low register, open the same fingering a twelfth up
 };
 
 // The pitches the tuner aims each note at (cents from equal temperament, by the note's degree above the lowest note).
@@ -250,6 +252,11 @@ struct Voicing
     // The viscous resistance of the thin gap under a finger just above a hole, as a multiple of the computed one:
     // 0 = off (a barely lifted finger already lets the hole act), 1 = physical (it leaks almost nothing at first).
     float fingerGapDamping = 0.0f;
+    // Loss in the air rushing through an open hole, which separates from the hole's edges (as at the window, a
+    // multiple of 1/2 rho (v / 0.6)^2, here taken at the flow's amplitude, Dalmont et al. 2002). It grows with the
+    // flow's speed, so it matters in a small hole at high sound levels: a reed pipe's register vent, where it damps
+    // the low register so the reed jumps to the next. 0 = off (the whistles: their holes are wide and the sound weak).
+    float holeFlowLoss = 0.0f;
     // The jet's amplification of the sound's push on its way across the window, as a multiple of the computed one
     // (Rayleigh growth, e^(0.38 W / h)): higher = the jet swings further across the edge, a richer, squarer tone.
     float jetGain = 1.0f;
