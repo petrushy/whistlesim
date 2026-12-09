@@ -123,7 +123,9 @@ Where each comes from, and how its voicing was found:
   lighter damping, q 0.35, let the reed's own resonance compete with the bore's high resonances and the notes needed
   twice the breath to start) and pushes 10 mm² of air as it moves (that, like a small extra volume at the top, is
   most of its flatness). WARBL's breath is scaled up and spread (breath scale 1.47, curve 0.62): a gentle 300 Pa of
-  WARBL breath gives ~1.3 kPa, just speaking, a strong 1.5 kPa gives ~3.5 kPa. Unplayed so far.
+  WARBL breath gives ~1.3 kPa, just speaking, a strong 1.5 kPa gives ~3.5 kPa. Played on 2026-12-08: both
+  playable and reed-like, with a technique of their own; the simple reed a bit nasal, the moving reed more like a
+  saxophone or clarinet.
 
 ## Loudness and finger impact
 
