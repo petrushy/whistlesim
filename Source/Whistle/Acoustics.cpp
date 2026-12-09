@@ -291,6 +291,10 @@ std::string fingeringId (const ChartFingering& c)
 
 bool inRange (const Geometry& g, const ChartFingering& c)
 {
+    // A reed plays the bore's strongest resonance, whatever the breath (a jet's speed is what picks a flute's
+    // register). A cylinder's second register is the twelfth; a cone's is the octave, but with a mouthpiece chamber
+    // that keeps the low register steady it stays there, as a saxophone does without its octave key. Reed pipes have
+    // no register vent yet: one register.
     return g.mouthpiece != Mouthpiece::reed || c.reg < 2;
 }
 

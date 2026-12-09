@@ -75,8 +75,9 @@ std::string setChart (Geometry&, FingeringChart);
 // A fingering's name in the tuning goal (TuningGoal::fingerings): note name and pattern, e.g. "high D xxxxxx".
 std::string fingeringId (const ChartFingering&);
 
-// Whether the fingering is one of this instrument's notes at all: a cylindrical reed pipe has no second octave (it
-// overblows to the twelfth), so the chart's upper octaves aren't its notes. Notes that aren't count nowhere.
+// Whether the fingering is one of this instrument's notes at all: a reed pipe has one register (no register vent:
+// a cylinder overblows to the twelfth, and a cone with a mouthpiece chamber stays in its low register), so the
+// chart's upper octaves aren't its notes. Notes that aren't count nowhere.
 bool inRange (const Geometry&, const ChartFingering&);
 
 // Whether the tuner and the error figures count this fingering: the chart's default unless the goal says otherwise.

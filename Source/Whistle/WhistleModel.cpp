@@ -302,7 +302,12 @@ void WhistleModel::buildConfig (const Geometry& g, Config& out) const
             junctions.push_back (points[i]);
             const double span = points[i + 1].first - points[i].first;
             const bool inHead = hasHead && points[i].first < g.headLength;
-            const int wanted = (int) std::ceil (span / ((inHead ? kMaxHeadSectionLength : kMaxSectionLength) * sectionScale));
+            // A steep taper (a narrow cone's top) needs shorter sections: each is a cylinder, and where the radius
+            // changes by more than a tenth within one, the steps no longer follow the cone. (Whistles and recorders
+            // taper far less than that over a section: theirs are as before.)
+            const double r0 = g.radiusAt (points[i].first), r1 = g.radiusAt (points[i + 1].first);
+            const int forTaper = (int) std::ceil (std::abs (r1 - r0) / (0.1 * std::min (r0, r1)) / sectionScale);
+            const int wanted = std::max (forTaper, (int) std::ceil (span / ((inHead ? kMaxHeadSectionLength : kMaxSectionLength) * sectionScale)));
             const int pieces = std::max (1, std::min (wanted, (int) std::floor (span / shortestSection)));
             for (int p = 1; p < pieces; ++p)
                 junctions.push_back ({ points[i].first + span * p / pieces, -1 });

@@ -126,6 +126,19 @@ Where each comes from, and how its voicing was found:
   WARBL breath gives ~1.3 kPa, just speaking, a strong 1.5 kPa gives ~3.5 kPa. Played on 2026-12-08: both
   playable and reed-like, with a technique of their own; the simple reed a bit nasal, the moving reed more like a
   saxophone or clarinet.
+- **Conical reed pipe in D**: the same fingering on a narrow cone, 3.2 mm under the reed to 16 mm at the foot,
+  ~19 cm long, sounding D5-C#6 (an open pipe's pitch: a cone closed at its tip has all the harmonics, not only the
+  odd ones, H2 ~7 dB below H1). The moving reed with a small slit (3 x 0.15 mm), as a narrow bore needs. A
+  reed sounds the bore's strongest resonance rather than one chosen by breath, and a narrow cone's second resonance
+  is strong: with a small mouthpiece the bottom notes jumped to the octave. A mouthpiece chamber in place of the
+  cone's missing tip (the head section: 10 mm wide for 15 mm, then 10 mm into the bore) weakens the higher
+  resonances, and every note stays in its low register from ~1.5 to ~4 kPa, as a saxophone without its octave key;
+  so there is one register here too. A 7 mm chamber was 6 dB brighter but let the bottom D jump to the octave on
+  fast attacks. The chamber's blend must be at least the model's shortest section (7.2 mm): shorter, the model merged
+  it and played 20-75 c sharp of the tuner's resonances. Tuned to the played pitch (`playtune head=0`, repeated until
+  it settled). The tone is mellow (H7-H10 ~44 dB down) with little change in level over a swell. Breath scale 1,
+  curve 0.5 (a gentle 400 Pa of WARBL breath gives ~1.4 kPa, 1.4 kPa ~2.6); output +11.5 dB, as the small slit
+  passes little air. Unplayed.
 
 ## Loudness and finger impact
 
