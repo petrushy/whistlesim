@@ -70,6 +70,15 @@ double lowestNoteHz (const whistle::Geometry& g)
     return g.referenceA * std::pow (2.0, (lowest - 69) / 12.0);
 }
 
+size_t chartIndexOfRow (const whistle::Geometry& g, size_t row)
+{
+    const auto& chart = whistle::chartFor (g.chart);
+    for (size_t i = 0; i < chart.size(); ++i)
+        if (whistle::inRange (g, chart[i]) && row-- == 0)
+            return i;
+    return chart.size();
+}
+
 Table buildTable (const whistle::Geometry& geometry, double lowest, const std::vector<whistle::PlayedNote>* playedNotes)
 {
     const auto& chart = whistle::chartFor (geometry.chart);
@@ -90,6 +99,8 @@ Table buildTable (const whistle::Geometry& geometry, double lowest, const std::v
     for (size_t i = 0; i < chart.size(); ++i)
     {
         const auto& c = chart[i];
+        if (! whistle::inRange (geometry, c))
+            continue;  // Not one of this instrument's notes (rows: chartIndexOfRow)
         // The pattern for the holes in use, grouped as thumb | left hand | right hand. A whistle's hands split after
         // its third hole, whichever WARBL sensors its holes sit on (a whistle on L2-R4 is still xxx|xxx).
         const auto holes = c.holePattern (geometry);

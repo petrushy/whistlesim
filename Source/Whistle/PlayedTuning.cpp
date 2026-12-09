@@ -21,8 +21,8 @@ PlayedNote measureOne (const Geometry& g, const Voicing& v, double lowestHz, siz
     PlayedNote note;
     note.chartIndex = index;
     note.resonance = predictedCents (g, c, lowestHz);
-    if (std::abs (note.resonance) >= kCentsNotReachable)
-        return note;  // A plugged hole's note
+    if (std::abs (note.resonance) >= kCentsNotReachable || ! inRange (g, c))
+        return note;  // A plugged hole's note, or not one of this instrument's
 
     const double target = targetHz (g, c, lowestHz);
     const auto open = c.openness (g);
