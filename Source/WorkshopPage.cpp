@@ -429,7 +429,10 @@ WorkshopPage::WorkshopPage (AudioEngine& a, InstrumentPage& i) : audio (a), inst
     table.onToggle = [this] (size_t row)
     {
         auto g = instrument.getGeometry();
-        const auto& c = whistle::chartFor (g.chart)[row];
+        const auto index = workshop::chartIndexOfRow (g, row);
+        if (index >= whistle::chartFor (g.chart).size())
+            return;
+        const auto& c = whistle::chartFor (g.chart)[index];
         const bool now = ! whistle::fingeringCounts (g, c);
         if (now == c.counts)
             g.tuning.fingerings.erase (whistle::fingeringId (c));  // Back to the chart's default
@@ -440,7 +443,10 @@ WorkshopPage::WorkshopPage (AudioEngine& a, InstrumentPage& i) : audio (a), inst
     table.onWeightEdited = [this] (size_t row, double weight)
     {
         auto g = instrument.getGeometry();
-        const auto id = whistle::fingeringId (whistle::chartFor (g.chart)[row]);
+        const auto index = workshop::chartIndexOfRow (g, row);
+        if (index >= whistle::chartFor (g.chart).size())
+            return;
+        const auto id = whistle::fingeringId (whistle::chartFor (g.chart)[index]);
         if (std::isfinite (weight))
             g.tuning.weights[id] = juce::jlimit (0.0, 1.0, weight);
         else
@@ -450,7 +456,10 @@ WorkshopPage::WorkshopPage (AudioEngine& a, InstrumentPage& i) : audio (a), inst
     table.onBreathEdited = [this] (size_t row, double pa)
     {
         auto g = instrument.getGeometry();
-        const auto id = whistle::fingeringId (whistle::chartFor (g.chart)[row]);
+        const auto index = workshop::chartIndexOfRow (g, row);
+        if (index >= whistle::chartFor (g.chart).size())
+            return;
+        const auto id = whistle::fingeringId (whistle::chartFor (g.chart)[index]);
         if (pa > 0.0)
         {
             g.tuning.learnedBreath[id] = juce::jlimit (1.0, 20000.0, pa);

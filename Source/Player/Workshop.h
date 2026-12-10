@@ -54,6 +54,10 @@ struct Row
     bool counts = true;                 // Part of the tuning
 };
 
+// The chart entry (chartFor index) a table row shows: the table lists only the fingerings that are the instrument's
+// notes (whistle::inRange; a cylindrical reed pipe has no second octave). The chart's size if there is no such row.
+size_t chartIndexOfRow (const whistle::Geometry&, size_t row);
+
 struct Table
 {
     std::vector<Row> rows;

@@ -98,7 +98,7 @@ std::vector<ScaleStep> planScale (const Geometry& g, const Voicing& v, double lo
 
     for (const auto& c : chart)
     {
-        if (c.semitones > semitones || done.count (c.semitones) > 0)
+        if (c.semitones > semitones || done.count (c.semitones) > 0 || ! inRange (g, c))
             continue;
 
         const double target = targetHz (g, c, lowestHz);  // In the instrument's temperament

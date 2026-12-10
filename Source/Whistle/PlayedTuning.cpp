@@ -21,8 +21,11 @@ PlayedNote measureOne (const Geometry& g, const Voicing& v, double lowestHz, siz
     PlayedNote note;
     note.chartIndex = index;
     note.resonance = predictedCents (g, c, lowestHz);
-    if (std::abs (note.resonance) >= kCentsNotReachable)
-        return note;  // A plugged hole's note
+    // A reed pipe's vented notes are measured whatever their resonance: the resonances leave out the vent's flow
+    // loss, which is what makes them play, so the nearest one can be far from where the reed plays.
+    const bool vented = g.mouthpiece == Mouthpiece::reed && c.reg >= 2;
+    if ((std::abs (note.resonance) >= kCentsNotReachable && ! vented) || ! inRange (g, c))
+        return note;  // A plugged hole's note, or not one of this instrument's
 
     const double target = targetHz (g, c, lowestHz);
     const auto open = c.openness (g);
