@@ -196,10 +196,11 @@ private:
         // Per hole (full size): inner air mass (chimney and inner end correction) and outer air mass (outer end
         // correction, b / 2) in kg/m^4, the radiation resistance rho c / A in parallel with the outer mass
         // (Pa s/m^3), and the chimney's compliance when covered (m^3/Pa).
-        std::array<double, kNumHoles> holeInnerMass {}, holeOuterMass {}, holeRadiationResistance {}, holeCompliance {}, holeArea {};
+        int ventSwitchHole = -1;  // Geometry::ventSwitchHole()
+        std::array<double, kNumHoles + 1> holeInnerMass {}, holeOuterMass {}, holeRadiationResistance {}, holeCompliance {}, holeArea {};
         // A partly open hole as a finger hovering at height d over it: d = gapHeight / (1 / openness - 1) (m), and
         // the viscous resistance of the ring-shaped gap, gapViscous / d^3 (Pa s/m^3).
-        std::array<double, kNumHoles> holeGapHeight {}, holeGapViscous {};
+        std::array<double, kNumHoles + 1> holeGapHeight {}, holeGapViscous {};
 
         float windowArea = 0.0f;
         float windowMass = 0.0f;     // Inertance of the air in the window, as M * 2 * rate / Z0 (trapezoidal rule), its outer part excluded.

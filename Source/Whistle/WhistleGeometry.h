@@ -19,6 +19,8 @@ namespace whistle
 // Tone holes, one per WARBL finger sensor, in this order: left thumb (on the back), L1-L3, R1-R4.
 // An instrument uses some of them (e.g. a whistle L1-R3); the others are plugged (disabled).
 constexpr int kNumHoles = 8;
+// The upper octave vent (Geometry::upperVent): a hole with no finger of its own, numbered after the finger holes.
+constexpr int kUpperVent = kNumHoles;
 constexpr std::array<const char*, kNumHoles> kHoleNames { "LT", "L1", "L2", "L3", "R1", "R2", "R3", "R4" };
 constexpr double kSpeedOfSound = 345.0;  // Air inside a played whistle is a little warmer than the room.
 constexpr double kAirDensity = 1.2;
@@ -40,8 +42,10 @@ enum class FingeringChart
 {
     whistle,          // Six holes, L1-R3 (also the Härjedalspipa's: its scale is a tuning, Temperament::harjedal...)
     baroqueRecorder,  // Thumb and seven holes, baroque fingering
-    registerKey       // A cylindrical reed pipe's: the whistle's six holes, and the thumb hole as a register vent (a
+    registerKey,      // A cylindrical reed pipe's: the whistle's six holes, and the thumb hole as a register vent (a
                       // clarinet's register key): covered the low register, open the same fingering a twelfth up
+    octaveKey         // A conical reed pipe's: the same, but a cone overblows to the octave (a saxophone's or an
+                      // oboe's octave key): open, the same fingering an octave up
 };
 
 // The pitches the tuner aims each note at (cents from equal temperament, by the note's degree above the lowest note).
@@ -128,6 +132,11 @@ struct Geometry
     double headStraightLength = 0.0;
 
     std::array<ToneHole, kNumHoles> holes {};
+    // A conical reed pipe's second octave vent, as a saxophone has: one vent can't serve every note, because the
+    // octave's pressure node moves up the bore as the notes rise. With it the thumb (the octave key) opens the thumb
+    // hole, the lower vent, while the third front hole is covered, and this one, higher up, once it is open (the
+    // saxophone's G key switches its two vents so). Disabled: the thumb hole alone.
+    ToneHole upperVent {};
     double wallThickness = 0.0005;  // Sets the height of the tone hole chimneys.
     bool bellClosesFoot = false;    // The bell sensor covers the open foot (recorder technique).
     FingeringChart chart = FingeringChart::whistle;
@@ -197,10 +206,41 @@ struct Geometry
     // Keefe's (1990) t + b (1.4 - 0.58 d^2), used before, is ~0.2 mm longer for holes as large as a whistle's.
     // Against finger taps on a measured Golden these and the series lengths below brought the open-hole notes'
     // resonances from 7-16 c to within ~10 c of the real tube's (rms 8.6 -> 6.0 c).
-    double holeEffectiveLength (int hole) const
+    // A hole by number: the finger holes, then the upper vent (kUpperVent).
+    const ToneHole& hole (int index) const { return index == kUpperVent ? upperVent : holes[(size_t) index]; }
+
+    // The finger hole whose opening switches the octave key to the upper vent: the third front hole in use (L3 on
+    // L1-R3), or -1 without an upper vent.
+    int ventSwitchHole() const
     {
-        const double b = 0.5 * holes[(size_t) hole].diameter;
-        const double a = radiusAt (holes[(size_t) hole].position);
+        if (! upperVent.enabled || ! holes[0].enabled)
+            return -1;
+        for (int i = 1, front = 0; i < kNumHoles; ++i)
+            if (holes[(size_t) i].enabled && ++front == 3)
+                return i;
+        return -1;
+    }
+
+    // How open a hole is (0-1), given how open the finger holes are: with an upper vent, the thumb's opening goes to
+    // the thumb hole while the switching hole is covered and to the upper vent as it opens.
+    template <typename Openings>
+    double openingOf (int index, const Openings& fingers) const
+    {
+        const int sw = ventSwitchHole();
+        if (sw < 0)
+            return index == kUpperVent ? 0.0 : (double) fingers[(size_t) index];
+        const double thumb = fingers[0], switched = std::clamp ((double) fingers[(size_t) sw], 0.0, 1.0);
+        if (index == 0)
+            return thumb * (1.0 - switched);
+        if (index == kUpperVent)
+            return thumb * switched;
+        return fingers[(size_t) index];
+    }
+
+    double holeEffectiveLength (int index) const
+    {
+        const double b = 0.5 * hole (index).diameter;
+        const double a = radiusAt (hole (index).position);
         const double t = std::max (wallThickness, 0.0003), d = b / a;
         const double inner = b * (0.822 - 0.095 * d - 1.566 * d * d + 2.138 * d * d * d - 1.640 * d * d * d * d + 0.502 * d * d * d * d * d);
         const double matching = b * d * (1.0 + 0.207 * d * d * d) / 8.0;
@@ -210,10 +250,10 @@ struct Geometry
 
     // Series length of a tone hole, between closed (0) and open (1): negative, the bore acts a little shorter
     // across a hole (~0.4 mm for a whistle's). Lefebvre & Scavone (2012), Eqs. 33 and 34.
-    double holeSeriesLength (int hole, double openness) const
+    double holeSeriesLength (int index, double openness) const
     {
-        const double b = 0.5 * holes[(size_t) hole].diameter;
-        const double a = radiusAt (holes[(size_t) hole].position);
+        const double b = 0.5 * hole (index).diameter;
+        const double a = radiusAt (hole (index).position);
         const double t = std::max (wallThickness, 0.0003), d = b / a;
         const double open = b * d * d * (-0.35 + 0.06 * std::tanh (2.7 * t / b));
         const double closed = b * d * d * (-0.12 - 0.17 * std::tanh (2.4 * t / b));

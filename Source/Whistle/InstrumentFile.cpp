@@ -108,10 +108,19 @@ json::Value toValue (const Instrument& instrument)
         set (hole, "diameter_mm", g.holes[(size_t) i].diameter * 1000.0);
         holes.add (std::move (hole));
     }
+    if (g.upperVent.enabled)  // A conical reed pipe's second octave vent (Geometry::upperVent)
+    {
+        auto hole = object();
+        hole.set ("name", "upper vent");
+        set (hole, "position_mm", g.upperVent.position * 1000.0);
+        set (hole, "diameter_mm", g.upperVent.diameter * 1000.0);
+        holes.add (std::move (hole));
+    }
     root.set ("holes", holes);
     root.set ("bellClosesFoot", g.bellClosesFoot);
     root.set ("fingeringChart", g.chart == FingeringChart::baroqueRecorder ? "recorder (baroque)"
                               : g.chart == FingeringChart::registerKey   ? "register key"
+                              : g.chart == FingeringChart::octaveKey     ? "octave key"
                                                                          : "whistle");
     root.set ("referenceA_Hz", g.referenceA);
     root.set ("chartTranspose", g.chartTranspose);
@@ -256,9 +265,16 @@ std::optional<Instrument> fromValue (const json::Value& root, std::string& error
     {
         for (auto& h : g.holes)
             h.enabled = false;
+        g.upperVent.enabled = false;
         for (const auto& entry : holes.items())
         {
             const auto name = entry["name"].toString();
+            if (name == "upper vent")
+            {
+                g.upperVent.enabled = true;
+                read (entry, "position_mm", g.upperVent.position, 0.001);
+                read (entry, "diameter_mm", g.upperVent.diameter, 0.001);
+            }
             for (int i = 0; i < kNumHoles; ++i)
             {
                 if (name != kHoleNames[(size_t) i])
@@ -281,6 +297,7 @@ std::optional<Instrument> fromValue (const json::Value& root, std::string& error
         oldHarjedalChart = startsWith (chart, "harjedalspipa");
         g.chart = startsWith (chart, "recorder") ? FingeringChart::baroqueRecorder
                 : startsWith (chart, "register")    ? FingeringChart::registerKey
+                : startsWith (chart, "octave")      ? FingeringChart::octaveKey
                                                  : FingeringChart::whistle;
     }
     if (root.has ("referenceA_Hz"))
@@ -418,6 +435,9 @@ std::optional<Instrument> fromValue (const json::Value& root, std::string& error
     for (const auto& h : g.holes)
         if (h.enabled)
             bad (h.diameter <= 0.0 || h.position <= 0.0 || h.position >= g.boreLength, "Every hole needs a positive size and a position inside the bore");
+    if (g.upperVent.enabled)
+        bad (g.upperVent.diameter <= 0.0 || g.upperVent.position <= 0.0 || g.upperVent.position >= g.boreLength,
+             "Every hole needs a positive size and a position inside the bore");
     if (! error.empty())
         return std::nullopt;
 

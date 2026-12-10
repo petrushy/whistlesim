@@ -138,24 +138,26 @@ Where each comes from, and how its voicing was found:
   WARBL breath gives ~1.3 kPa, just speaking, a strong 1.5 kPa gives ~3.5 kPa. Played on 2026-12-08: both
   playable and reed-like, with a technique of their own; the simple reed a bit nasal, the moving reed more like a
   saxophone or clarinet (before the register key: its twelfths are unplayed).
-- **Conical reed pipe in D**: the same fingering on a narrow cone, 3.2 mm under the reed to 16 mm at the foot,
-  ~19 cm long, sounding D5-C#6 (an open pipe's pitch: a cone closed at its tip has all the harmonics, not only the
-  odd ones, H2 ~7 dB below H1). The moving reed with a small slit (3 x 0.15 mm), as a narrow bore needs. A
-  reed sounds the bore's strongest resonance rather than one chosen by breath, and a narrow cone's second resonance
-  is strong: with a small mouthpiece the bottom notes jumped to the octave. A mouthpiece chamber in place of the
-  cone's missing tip (the head section: 10 mm wide for 15 mm, then 10 mm into the bore) weakens the higher
-  resonances, and every note stays in its low register from ~1.5 to ~4 kPa, as a saxophone without its octave key;
-  so there is one register here too. A 7 mm chamber was 6 dB brighter but let the bottom D jump to the octave on
-  fast attacks. The chamber's blend must be at least the model's shortest section (7.2 mm): shorter, the model merged
-  it and played 20-75 c sharp of the tuner's resonances. Tuned to the played pitch (`playtune head=0`, repeated until
-  it settled). The tone is mellow (H7-H10 ~44 dB down) with little change in level over a swell. Breath scale 1,
-  curve 0.5 (a gentle 400 Pa of WARBL breath gives ~1.4 kPa, 1.4 kPa ~2.6); output +11.5 dB, as the small slit
-  passes little air. Played 2026-12-08: "a bit dull but OK-ish", but no way to the second octave. A register vent
-  doesn't fix it yet: with these holes, once fingers lift, the cone's second resonance is 100-370 c sharp of the
-  octave (it is cut off a quarter of the way from its tip, and short sounding lengths make a cut-off cone ever less
-  harmonic), so there is no octave to jump to. Octaves would need a nearly complete cone with larger holes, retuned
-  from scratch. A larger reed (8 x 0.3 mm, ten times the sound inside) was much brighter, H2 as strong as H1, but
-  played ~60 c flat and needs that retune too.
+- **Conical reed pipe in D**: the same fingering on a cone, 2.5 mm under the reed to 14 mm at the foot, 229 mm long:
+  a whistle's length, as a cone sounds like an open pipe (all the harmonics), D5-C#6. The left thumb is an octave key,
+  as on a saxophone: lifted, the same fingering plays an octave up, D6-B6 (the "octave key" chart). The first version
+  (2026-12-08, 19 cm, a 10 mm mouthpiece chamber) played "a bit dull but OK-ish" and had no octave: its chamber stood
+  in for some 10 cm of missing cone, which works for the low notes but put its second resonances 100-370 c sharp of
+  the octave once fingers lifted. At a whistle's length the cone is nearly complete (cut off ~5 cm from its tip), and
+  a 5 mm chamber (10 mm long, 6 mm straight), about the missing tip's volume, brings the octaves within ~20 c up to G.
+  The octave key works as the cylinders' register key does, through the loss in the air rushing through a small vent
+  (`holeFlowLoss` 1): opened alone, the reed stayed low. One vent can't serve every note, as on a saxophone: the
+  octave's quiet point moves up the bore as the notes rise. A vent at 75 mm gave D6 in tune but not A6, one at 50 mm
+  A6 but D6 150 c sharp. So, like a saxophone, it has two (Geometry::upperVent): the thumb opens a 1 mm vent at
+  60 mm while L3 is covered (D-G) and a 1 mm vent at 32 mm once L3 is lifted (A and up; the saxophone's G key
+  switches its vents so). Tuned to the played pitch (the tuner now measures a reed pipe's vented notes whatever
+  their resonance, which leaves out the vent's loss): 11.2 c rms, every scale note in both octaves within 20 c (the
+  top C# and C natural don't speak with the thumb off, and are left out). The moving reed, small slit (3 x 0.15
+  mm) and soft breath curve of the first version (scale 1, curve 0.5); output +10.2 dB. To be played. In the model the
+  low notes hold their register in a swell from ~1.4 to ~3.7 kPa, but a note started firmly (from ~1.6 kPa) with
+  the thumb covered can start on its octave: a narrow cone's second resonance is stronger than its first, and a
+  reed player keeps the low register with the lip, which the model has no way to do. A bigger reed area, a wider
+  slit, a stiffer or lower reed and more wall loss didn't steady it.
 
 ## Loudness and finger impact
 

@@ -3,50 +3,60 @@
   "version": 1,
   "name": "Conical reed pipe in D",
   "bore": {
-    "length_mm": 187.88,
-    "diameterTop_mm": 3.2,
-    "diameterFoot_mm": 16.0,
-    "wallThickness_mm": 3.0,
+    "length_mm": 229.32,
+    "diameterTop_mm": 2.5,
+    "diameterFoot_mm": 14,
+    "wallThickness_mm": 1.5,
     "wallLoss": 1.1,
-    "headLength_mm": 25.0,
-    "headDiameter_mm": 10.0,
-    "headStraightLength_mm": 15.0,
+    "headLength_mm": 10,
+    "headDiameter_mm": 5.0,
+    "headStraightLength_mm": 6.0,
     "slide_mm": 0.0
   },
   "holes": [
     {
+      "name": "LT",
+      "position_mm": 59.93,
+      "diameter_mm": 1.0
+    },
+    {
       "name": "L1",
-      "position_mm": 45.74,
-      "diameter_mm": 3.5
+      "position_mm": 81.67,
+      "diameter_mm": 2.5
     },
     {
       "name": "L2",
-      "position_mm": 60.34,
-      "diameter_mm": 5.6
+      "position_mm": 110.51,
+      "diameter_mm": 4.79
     },
     {
       "name": "L3",
-      "position_mm": 73.84,
-      "diameter_mm": 5.2
+      "position_mm": 129.53,
+      "diameter_mm": 5.26
     },
     {
       "name": "R1",
-      "position_mm": 96.0,
-      "diameter_mm": 5.76
+      "position_mm": 151.63,
+      "diameter_mm": 5.89
     },
     {
       "name": "R2",
-      "position_mm": 105.64,
-      "diameter_mm": 5.44
+      "position_mm": 162.27,
+      "diameter_mm": 6.17
     },
     {
       "name": "R3",
-      "position_mm": 128.85,
-      "diameter_mm": 4.64
+      "position_mm": 188.62,
+      "diameter_mm": 6.78
+    },
+    {
+      "name": "upper vent",
+      "position_mm": 32.0,
+      "diameter_mm": 1.0
     }
   ],
   "bellClosesFoot": false,
-  "fingeringChart": "whistle",
+  "fingeringChart": "octave key",
   "referenceA_Hz": 440.0,
   "chartTranspose": 0,
   "tuning": {
@@ -117,7 +127,7 @@
   "mouthpiece": "reed",
   "reed": {
     "opening_mm": 0.15,
-    "width_mm": 3.0,
+    "width_mm": 3,
     "closingPressure_Pa": 3000.0,
     "frequency_Hz": 3000.0,
     "damping": 1.0,
@@ -127,7 +137,7 @@
     "jetStrouhal": 0.02,
     "jetConvection": 0.6,
     "breathNoise": 0.05,
-    "outputGain_dB": 11.5,
+    "outputGain_dB": 10.2,
     "directNoise": 0.0,
     "windwayMass": 1.0,
     "windwayFriction": 1.0,
@@ -152,6 +162,7 @@
     "bodyKnock": 0.1,
     "bodyPitch_Hz": 900.0,
     "bodyRing": 12.0,
-    "reedModel": 1
+    "reedModel": 1,
+    "holeFlowLoss": 1.0
   }
 }

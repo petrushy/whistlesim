@@ -224,13 +224,15 @@ InstrumentPage::InstrumentPage (AudioEngine& a) : audio (a)
 
     chartBox.addItem ("Whistle fingering", 1);
     chartBox.addItem ("Recorder fingering (baroque)", 2);
-    chartBox.addItem ("Register key on the thumb (reed pipes)", 3);
+    chartBox.addItem ("Register key on the thumb, twelfth (cylindrical reed pipes)", 3);
+    chartBox.addItem ("Octave key on the thumb (conical reed pipes)", 4);
     chartBox.setTooltip ("Which fingering chart the Tuning workshop's table and tuner use. The sound never uses a chart.");
     chartBox.onChange = [this]
     {
         const int id = chartBox.getSelectedId();
         const auto changed = whistle::setChart (geometry, id == 2   ? whistle::FingeringChart::baroqueRecorder
                                                           : id == 3 ? whistle::FingeringChart::registerKey
+                                                          : id == 4 ? whistle::FingeringChart::octaveKey
                                                                     : whistle::FingeringChart::whistle);
         refreshSliders();
         geometryChanged();
@@ -331,6 +333,7 @@ InstrumentPage::InstrumentPage (AudioEngine& a) : audio (a)
         }
         chartBox.setSelectedId (geometry.chart == whistle::FingeringChart::baroqueRecorder ? 2
                                 : geometry.chart == whistle::FingeringChart::registerKey ? 3
+                                : geometry.chart == whistle::FingeringChart::octaveKey   ? 4
                                                                                           : 1,
                                 juce::dontSendNotification);
 
@@ -354,7 +357,7 @@ InstrumentPage::InstrumentPage (AudioEngine& a) : audio (a)
     addLength ("Slit at rest (opening)", geometry.reedOpening, 0.1, 1.5, 0.01)
         .setTooltip ("The gap between the reed's tip and the lay when you aren't blowing. A wider slit lets more air through: "
                      "louder and fuller, and it takes more breath to start and to shut.");
-    addLength ("Reed width", geometry.reedWidth, 4.0, 20.0, 0.1)
+    addLength ("Reed width", geometry.reedWidth, 2.0, 20.0, 0.1)
         .setTooltip ("The width of the slit the air flows through. Wider drives the bore harder (louder), but too wide for the bore "
                      "and notes stop starting.");
     addRow ("Closing pressure (stiffness)", 500.0, 15000.0, 10.0, "Pa", [this] { return geometry.reedClosingPressure; },
@@ -383,6 +386,20 @@ InstrumentPage::InstrumentPage (AudioEngine& a) : audio (a)
             [&model] (double v) { model.breathNoise = (float) v; }, false)
         .setTooltip ("Turbulence of the air jet inside the mouthpiece, a share of the flow through the slit: it grows with the "
                      "breath and goes into the bore, so the bore's resonances colour it.");
+    addRow ("Upper octave vent at", 0.0, 120.0, 0.5, "mm", [this] { return geometry.upperVent.enabled ? geometry.upperVent.position * 1000.0 : 0.0; },
+            [this] (double v)
+            {
+                geometry.upperVent.enabled = v > 0.0;
+                geometry.upperVent.position = v * 0.001;
+                if (geometry.upperVent.diameter <= 0.0)
+                    geometry.upperVent.diameter = 0.001;
+            })
+        .setTooltip ("A second octave vent, as a saxophone has (0 = none): the thumb opens the thumb hole while the third finger "
+                     "hole is covered and this one, nearer the reed, once it is open, as the octave's quiet point moves up the "
+                     "bore with the notes. Needs the octave key chart's thumb hole.");
+    addRow ("Upper vent diameter", 0.3, 3.0, 0.05, "mm", [this] { return geometry.upperVent.diameter * 1000.0; },
+            [this] (double v) { geometry.upperVent.diameter = v * 0.001; })
+        .setTooltip ("Smaller vents move the low note less and lose more in the air rushing through them.");
     addRow ("Hole flow loss", 0.0, 3.0, 0.05, "", [&model] { return (double) model.holeFlowLoss.load(); },
             [&model] (double v) { model.holeFlowLoss = (float) v; }, false)
         .setTooltip ("Loss in the air rushing in and out of the holes, which grows with its speed. It is what makes the register key "

@@ -532,9 +532,10 @@ int main (int argc, char* argv[])
                 shapeHead = false;
             if (arg == "cross=0")
                 cross = false;
-            if (arg == "chart=recorder" || arg == "chart=whistle" || arg == "chart=register")  // As choosing the chart in the app
+            if (arg == "chart=recorder" || arg == "chart=whistle" || arg == "chart=register" || arg == "chart=octave")  // As choosing the chart in the app
                 std::printf ("Chart changed: %s\n", setChart (g, arg.endsWith ("recorder") ? FingeringChart::baroqueRecorder
                                                                 : arg.endsWith ("register")    ? FingeringChart::registerKey
+                                                                : arg.endsWith ("octave")      ? FingeringChart::octaveKey
                                                                                             : FingeringChart::whistle).c_str());
         }
         double lowest = lowestNote (g);

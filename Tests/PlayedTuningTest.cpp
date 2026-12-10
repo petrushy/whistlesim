@@ -17,8 +17,9 @@ int main()
     // the low octave at 35 % of its breath, the upper at 10 %) the whistles played 2.4-5.2 c, the low D 1.9-2.3, the
     // recorders 7.3-9.9 and the Härjedalspipa 4.0; the old resonance-tuned presets played 6-32 c.
     constexpr double kLimit = 11.0;
-    // Reed pipes with a register key (2026-12-08): the reed and the holes' flow loss pull the low notes flatter than
-    // their twelfths, and the tuner's hole sizes don't serve both registers on a cylinder: 20-21 c.
+    // Reed pipes with a register or octave key (2026-12-08/09): the reed and the holes' flow loss pull the low notes
+    // flatter than their twelfths, and the tuner's hole sizes don't serve both registers on a cylinder: 19-21 c; the
+    // conical pipe with its octave key 11.2 c.
     constexpr double kRegisterKeyLimit = 25.0;
     int failures = 0, checked = 0;
 
@@ -66,7 +67,7 @@ int main()
         for (const auto& n : notes)
             silent += chartFor (g.chart)[n.chartIndex].counts && inRange (g, chartFor (g.chart)[n.chartIndex]) && std::abs (n.resonance) < kCentsNotReachable && ! n.sounds ? 1 : 0;
         std::printf ("%-60s played %4.1f c rms%s\n", g.name.c_str(), rms, silent > 0 ? " (some notes don't sound)" : "");
-        if (rms > (g.chart == FingeringChart::registerKey ? kRegisterKeyLimit : kLimit) || silent > 0)
+        if (rms > (g.chart == FingeringChart::registerKey || g.chart == FingeringChart::octaveKey ? kRegisterKeyLimit : kLimit) || silent > 0)
         {
             std::printf ("FAILED %s: retune with WhistleCheck code\n", g.name.c_str());
             ++failures;

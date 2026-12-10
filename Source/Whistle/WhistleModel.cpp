@@ -293,6 +293,9 @@ void WhistleModel::buildConfig (const Geometry& g, Config& out) const
     for (int i = 0; i < kNumHoles; ++i)
         if (g.holes[(size_t) i].enabled)
             points.push_back ({ limit (0.005, g.boreLength - 0.005, g.holes[(size_t) i].position), i });
+    out.ventSwitchHole = g.ventSwitchHole();
+    if (out.ventSwitchHole >= 0)
+        points.push_back ({ limit (0.005, g.boreLength - 0.005, g.upperVent.position), kUpperVent });
     std::sort (points.begin(), points.end());
     points.push_back ({ g.boreLength, -1 });
 
@@ -382,9 +385,9 @@ void WhistleModel::buildConfig (const Geometry& g, Config& out) const
         out.radiationDelay[(size_t) j] = (float) (path / kSpeedOfSound * rate);
     }
 
-    for (int i = 0; i < kNumHoles; ++i)
+    for (int i = 0; i <= kNumHoles; ++i)  // The finger holes and the upper vent
     {
-        const double b = 0.5 * g.holes[(size_t) i].diameter;
+        const double b = 0.5 * std::max (g.hole (i).diameter, 0.0001);
         const double area = kPi * b * b;
         const double outer = 0.5 * b;  // With rho c / A in parallel, this gives the radiation resistance rho w^2 / (4 pi c)
         out.holeInnerMass[(size_t) i] = kAirDensity * std::max (g.holeEffectiveLength (i) - outer, 0.0001) / area;
@@ -906,7 +909,14 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
         const int hole = cfg.holeAt[(size_t) jn];
         if (hole >= 0)
         {
-            const double open = limit (0.0, 1.0, (double) current.openness[(size_t) hole]);
+            // The octave key's vents (Geometry::openingOf): the thumb's opening goes to the thumb hole or the upper vent.
+            double opening = hole < kNumHoles ? (double) current.openness[(size_t) hole] : 0.0;
+            if (cfg.ventSwitchHole >= 0 && (hole == 0 || hole == kUpperVent))
+            {
+                const double switched = limit (0.0, 1.0, (double) current.openness[(size_t) cfg.ventSwitchHole]);
+                opening = current.openness[0] * (hole == 0 ? 1.0 - switched : switched);
+            }
+            const double open = limit (0.0, 1.0, opening);
             const double gapDamping = fingerGapDamping.load (std::memory_order_relaxed);
             auto& filter = holeFilters[(size_t) jn];
 
@@ -969,7 +979,7 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
             auto& st = holeState[(size_t) jn];  // sum x1 x2 x3, p y1 y2 y3, flow f1 f2 f3
             // A finger landing pushes air in: a flow into the junction, which the hole's own admittance lets
             // escape while it is still open and which goes into the bore once it is shut.
-            const double x0 = sum + fingerTap.load (std::memory_order_relaxed) * tapPeakFlow[(size_t) hole] * tapShape ((size_t) hole) / gj;
+            const double x0 = sum + (hole < kNumHoles ? fingerTap.load (std::memory_order_relaxed) * tapPeakFlow[(size_t) hole] * tapShape ((size_t) hole) / gj : 0.0);
             const double pNew = (num[0] * x0 + num[1] * st[0] + num[2] * st[1] + num[3] * st[2]
                                  - den[1] * st[3] - den[2] * st[4] - den[3] * st[5]) / den[0];
             const double flow = (flowNum[0] * x0 + flowNum[1] * st[0] + flowNum[2] * st[1] + flowNum[3] * st[2]
