@@ -31,8 +31,8 @@ void CurveView::paint (juce::Graphics& g)
     g.setColour (grid);
     for (int i = 0; i <= 4; ++i)
     {
-        g.drawHorizontalLine ((int) (plot.getY() + plot.getHeight() * i / 4.0f), plot.getX(), plot.getRight());
-        g.drawVerticalLine ((int) (plot.getX() + plot.getWidth() * i / 4.0f), plot.getY(), plot.getBottom());
+        g.drawHorizontalLine ((int) (plot.getY() + plot.getHeight() * (float) i / 4.0f), plot.getX(), plot.getRight());
+        g.drawVerticalLine ((int) (plot.getX() + plot.getWidth() * (float) i / 4.0f), plot.getY(), plot.getBottom());
     }
 
     g.setColour (text.withAlpha (0.7f));
@@ -51,7 +51,7 @@ void CurveView::paint (juce::Graphics& g)
         juce::Path path;
         for (int i = 0; i <= 200; ++i)
         {
-            const float x = xRange * i / 200.0f;
+            const float x = xRange * (float) i / 200.0f;
             const auto p = toScreen (x, curve (x));
             if (i == 0)
                 path.startNewSubPath (p);

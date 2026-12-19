@@ -21,7 +21,7 @@ public:
     {
         const float s = juce::jmax (1.0f, scale (getLocalBounds()));
         page->setTransform (juce::AffineTransform::scale (s));
-        page->setBounds (0, 0, juce::roundToInt (getWidth() / s), juce::roundToInt (getHeight() / s));
+        page->setBounds (0, 0, juce::roundToInt ((float) getWidth() / s), juce::roundToInt ((float) getHeight() / s));
     }
 
     // The page sees the tab shown and hidden (it measures only while shown).

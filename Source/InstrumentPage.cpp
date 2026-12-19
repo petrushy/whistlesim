@@ -30,7 +30,7 @@ float WhistleView::scale() const
     return (float) ((area.getHeight() - 70.0f - 40.0f) / std::max (0.1, geometry.boreLength));  // px per metre
 }
 
-float WhistleView::axisX() const { return getWidth() * 0.42f; }
+float WhistleView::axisX() const { return (float) getWidth() * 0.42f; }
 
 juce::Rectangle<float> WhistleView::holeBounds (int hole) const
 {
@@ -989,11 +989,11 @@ void InstrumentPage::resized()
     const auto layout = settingsLayout (area);
     const int width = layout.width, columns = layout.columns, columnWidth = layout.columnWidth, rowHeight = layout.rowHeight;
     const size_t split = layout.split;
-    const float fontSize = rowHeight * 0.6f;
+    const float fontSize = (float) rowHeight * 0.6f;
     for (auto& row : rows)
     {
         row.label->setFont (juce::FontOptions (fontSize));
-        row.slider->setTextBoxStyle (juce::Slider::TextBoxRight, false, juce::roundToInt (rowHeight * 3.4f), rowHeight - 4);
+        row.slider->setTextBoxStyle (juce::Slider::TextBoxRight, false, juce::roundToInt ((float) rowHeight * 3.4f), rowHeight - 4);
     }
     for (auto& h : headings)
         h->setFont (juce::FontOptions (fontSize * 1.08f, juce::Font::bold));
