@@ -472,12 +472,12 @@ void WhistleModel::setControls (const Controls& controls, double rampSeconds)
     target = controls;
     const int rampSamples = std::max (1, (int) (rampSeconds * rate));
     for (int i = 0; i < kNumHoles; ++i)
-        opennessStep[(size_t) i] = (target.openness[(size_t) i] - current.openness[(size_t) i]) / rampSamples;
-    footStep = (target.footOpenness - current.footOpenness) / rampSamples;
-    pressureStep = (target.mouthPressure - current.mouthPressure) / rampSamples;
-    edgeStep = (target.edgeShift - current.edgeShift) / rampSamples;
-    spreadingStep = (target.spreadingShift - current.spreadingShift) / rampSamples;
-    noiseGainStep = (target.noiseGain - current.noiseGain) / rampSamples;
+        opennessStep[(size_t) i] = (target.openness[(size_t) i] - current.openness[(size_t) i]) / (float) rampSamples;
+    footStep = (target.footOpenness - current.footOpenness) / (float) rampSamples;
+    pressureStep = (target.mouthPressure - current.mouthPressure) / (float) rampSamples;
+    edgeStep = (target.edgeShift - current.edgeShift) / (float) rampSamples;
+    spreadingStep = (target.spreadingShift - current.spreadingShift) / (float) rampSamples;
+    noiseGainStep = (target.noiseGain - current.noiseGain) / (float) rampSamples;
     rampRemaining = rampSamples;
 }
 

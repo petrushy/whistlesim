@@ -336,7 +336,7 @@ static void slide (const Geometry& g, int hole, double pressure)
         Controls controls;
         for (int i = 0; i < kNumHoles; ++i)
             controls.openness[(size_t) i] = i < hole ? 0.0f : 1.0f;  // Includes the thumb (index 0) covered.
-        controls.openness[(size_t) hole] = step / 10.0f;
+        controls.openness[(size_t) hole] = (float) step / 10.0f;
 
         std::vector<float> out ((size_t) (rate * 0.6), 0.0f);
         const int block = (int) (rate * 0.002);
@@ -1276,7 +1276,7 @@ int main (int argc, char* argv[])
                 const auto [lagStart, scoreStart] = bestLag (0, window);
                 const auto [lagEnd, scoreEnd] = bestLag (envelope.size() - window, envelope.size());
                 // WARBL ms at audio cell i: p0 + 10 (i + lag), the lag moving linearly from the start's to the end's.
-                const double iStart = window / 2.0, iEnd = (double) envelope.size() - window / 2.0;
+                const double iStart = (double) window / 2.0, iEnd = (double) envelope.size() - (double) window / 2.0;
                 mapB = 1.0 + (double) (lagEnd - lagStart) / std::max (1.0, iEnd - iStart);
                 mapA = p0 + 10.0 * ((double) lagStart - (mapB - 1.0) * iStart);
                 std::printf ("Pressure from %s: %d frames, zero at %d counts, lined up with the sound (match %.2f at the start, %.2f at the end;"
@@ -2742,13 +2742,13 @@ int main (int argc, char* argv[])
                 }
             double mean = 0.0, var = 0.0;
             for (double v : periods) mean += v;
-            mean /= std::max<size_t> (1, periods.size());
+            mean /= (double) std::max<size_t> (1, periods.size());
             for (double v : periods) var += (v - mean) * (v - mean);
-            const double wobble = periods.empty() ? 0.0 : 1200.0 * std::log2 (1.0 + std::sqrt (var / periods.size()) / mean);
+            const double wobble = periods.empty() ? 0.0 : 1200.0 * std::log2 (1.0 + std::sqrt (var / (double) periods.size()) / mean);
             double rms = 0.0;
             for (auto v : tail) rms += (double) v * v;
             std::printf ("  %5.1f Pa  %5.1f dB   %6.1f dB                                        %5.1f c\n", sigma,
-                         10.0 * std::log10 (rms / tail.size() + 1e-12), 10.0 * std::log10 (between / std::max (tone, 1e-30) + 1e-12), wobble);
+                         10.0 * std::log10 (rms / (double) tail.size() + 1e-12), 10.0 * std::log10 (between / std::max (tone, 1e-30) + 1e-12), wobble);
         }
         return 0;
     }
@@ -2808,7 +2808,7 @@ int main (int argc, char* argv[])
                 sum += (double) out[(size_t) i] * out[(size_t) i];
                 if (i > 0 && out[(size_t) i - 1] < 0.0f && out[(size_t) i] >= 0.0f)
                 {
-                    const double t = i - 1 + out[(size_t) i - 1] / (out[(size_t) i - 1] - out[(size_t) i]);
+                    const double t = (double) (i - 1) + out[(size_t) i - 1] / (out[(size_t) i - 1] - out[(size_t) i]);
                     if (last >= 0.0) { periodSum += t - last; ++periods; }
                     last = t;
                 }
@@ -3050,8 +3050,8 @@ int main (int argc, char* argv[])
             }
             const double level = rms (out.data() + out.size() - perStep, perStep);
             std::printf ("  %+5.0f %6.0f  %6.1f   %7.1f     %6.2f  %6.1f  %6.1f\n", t, pa, (double) model.jetVelocity.load(),
-                         20.0 * std::log10 (level / noteLevel + 1e-12), swing, std::sqrt (drive / std::max<size_t> (1, samples)),
-                         std::sqrt (vortex / std::max<size_t> (1, samples)));
+                         20.0 * std::log10 (level / noteLevel + 1e-12), swing, std::sqrt (drive / (double) std::max<size_t> (1, samples)),
+                         std::sqrt (vortex / (double) std::max<size_t> (1, samples)));
         }
         model.jetLog = nullptr;
         for (int k = 0; k < 600; ++k)
