@@ -26,6 +26,10 @@ private:
     void updateImpedance();
 
     void paintChain (juce::Graphics&, juce::Rectangle<float>);
+    // The row of blocks at the top: count of them, each's heading, two lines and its settings; the colours of the headings.
+    void paintBlocks (juce::Graphics&, juce::Rectangle<float>, size_t count, const std::function<std::array<juce::String, 4> (size_t)>& block,
+                      size_t accentFrom, size_t accentTo, size_t warmAt);
+    void paintReed (juce::Graphics&, juce::Rectangle<float>);  // A reed pipe's in place of the jet's window
     void paintWindow (juce::Graphics&, juce::Rectangle<float>);
     void paintEdgeSignals (juce::Graphics&, juce::Rectangle<float>);
     void paintJetAndBore (juce::Graphics&, juce::Rectangle<float>);

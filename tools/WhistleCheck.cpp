@@ -532,8 +532,10 @@ int main (int argc, char* argv[])
                 shapeHead = false;
             if (arg == "cross=0")
                 cross = false;
-            if (arg == "chart=recorder" || arg == "chart=whistle")  // As choosing the chart in the app
+            if (arg == "chart=recorder" || arg == "chart=whistle" || arg == "chart=register" || arg == "chart=octave")  // As choosing the chart in the app
                 std::printf ("Chart changed: %s\n", setChart (g, arg.endsWith ("recorder") ? FingeringChart::baroqueRecorder
+                                                                : arg.endsWith ("register")    ? FingeringChart::registerKey
+                                                                : arg.endsWith ("octave")      ? FingeringChart::octaveKey
                                                                                             : FingeringChart::whistle).c_str());
         }
         double lowest = lowestNote (g);
@@ -3485,7 +3487,7 @@ int main (int argc, char* argv[])
         return 0;
     }
 
-    if (mode == "breath")  // breath [preset] [wav=<prefix>]: register thresholds in slow and fast pressure sweeps, up and back down
+    if (mode == "breath")  // breath [preset] [wav=<prefix>] [vent=<mm>,<mm>] [flowloss=]: register thresholds in slow and fast pressure sweeps, up and back down; vent= opens a thumb hole of that place and size in every fingering
     {
         const auto index = (size_t) (argc > 2 ? presetArg (argv[2]) : 0);
         auto g = presets()[index];
@@ -3496,6 +3498,16 @@ int main (int argc, char* argv[])
         voicing.windwayFriction = windwayFriction;
         jetVoicingArgs (argc, argv, 3, voicing);
         voicing.vortexLoss *= vortexArg;
+        bool ventOpen = false;  // vent=<mm>,<mm>: a thumb hole at that place and size, open in every fingering
+        for (int k = 3; k < argc; ++k)
+            if (juce::String (argv[k]).startsWith ("vent="))
+            {
+                const auto v = juce::StringArray::fromTokens (juce::String (argv[k]).fromFirstOccurrenceOf ("=", false, false), ",", "");
+                g.holes[0] = { true, v[0].getDoubleValue() / 1000.0, v[1].getDoubleValue() / 1000.0 };
+                ventOpen = true;
+            }
+            else if (juce::String (argv[k]).startsWith ("flowloss="))
+                voicing.holeFlowLoss = juce::String (argv[k]).fromFirstOccurrenceOf ("=", false, false).getFloatValue();
         std::printf ("%s: breath swept from 100 to 5000 Pa and back (exponentially), slowly (4 s each way) and fast (1 s).\n"
                      "Which register sounds over which pressures, in the order heard (1 = low register, - = no clear note,\n"
                      "below -40 dBFS or not on a resonance). Going up and coming down differ: flutes have hysteresis. A brief 1\n"
@@ -3505,7 +3517,9 @@ int main (int argc, char* argv[])
         constexpr double rate = 48000.0, lo = 100.0, hi = 5000.0;
         for (const auto& c : lowRegister (g))
         {
-            const auto open = c.openness (g);
+            auto open = c.openness (g);
+            if (ventOpen)
+                open.holes[0] = 1.0;
             const auto res = resonances (g, open, lowestNote (g) * 0.6, 8000.0);
             std::printf ("\n  %-6s %s  resonances", c.name, c.holePattern (g).c_str());
             for (size_t r = 0; r < std::min<size_t> (3, res.size()); ++r)
@@ -3528,29 +3542,33 @@ int main (int argc, char* argv[])
                     saveWavArg (argc, argv, c.name, out, rate);
 
                 // Analyse 100 ms windows every 10 ms; each is labelled with the pressure at its centre.
-                struct Segment { int reg; double from, to; int windows; };
+                struct Segment { int reg; double from, to; int windows; double hz = 0.0; };
                 std::vector<Segment> segments;
                 const auto window = (size_t) (0.1 * rate);
                 for (double t = 0.12; t < 2.0 * sweep + 0.2; t += 0.01)
                 {
                     const auto end = (size_t) (t * rate);
                     int reg = 0;
+                    double heard = 0.0;
                     if (levelDb (out, end - window / 2, end) > -40.0)
                     {
                         const std::vector<float> chunk (out.begin() + (long) (end - window - (size_t) (rate / 120.0) - 4), out.begin() + (long) end);
                         double clarity = 0.0;
                         const double f = measurePitch (chunk, rate, clarity);
+                        heard = clarity > 0.8 ? f : 0.0;
                         for (size_t r = 0; f > 0.0 && clarity > 0.8 && r < res.size(); ++r)
                             if (std::abs (1200.0 * std::log2 (f / res[r])) < 80.0)
                                 reg = (int) r + 1;
                     }
                     const double p = pressureAt (t - 0.05);
                     if (segments.empty() || segments.back().reg != reg)
-                        segments.push_back ({ reg, p, p, 1 });
+                        segments.push_back ({ reg, p, p, 1, heard });
                     else
                     {
                         segments.back().to = p;
                         ++segments.back().windows;
+                        if (segments.back().windows == 10)
+                            segments.back().hz = heard;  // 90 ms in: settled
                     }
                 }
                 // Drop blips shorter than 30 ms, then merge neighbours that became equal.
@@ -3569,7 +3587,11 @@ int main (int argc, char* argv[])
                 }
                 std::printf ("    %s:", sweep > 2.0 ? "slow" : "fast");
                 for (const auto& sgm : clean)
+                {
                     std::printf ("  %s %.0f-%.0f", sgm.reg == 0 ? "-" : std::to_string (sgm.reg).c_str(), sgm.from, sgm.to);
+                    if (ventOpen && sgm.hz > 0.0)
+                        std::printf (" (%.0f Hz)", sgm.hz);
+                }
                 std::printf ("\n");
             }
         }

@@ -83,7 +83,7 @@ void WhistleView::paint (juce::Graphics& g)
     g.fillRect (juce::Rectangle<float> (centre - 0.5f * windowWidth, y0 - windowLength, windowWidth, windowLength));
     g.setColour (text.withAlpha (0.7f));
     g.setFont (13.0f);
-    g.drawText ("window", juce::Rectangle<float> (centre + topHalf + 6.0f, y0 - windowLength - 4.0f, 80.0f, 16.0f),
+    g.drawText (geometry.mouthpiece == whistle::Mouthpiece::reed ? "reed" : "window", juce::Rectangle<float> (centre + topHalf + 6.0f, y0 - windowLength - 4.0f, 80.0f, 16.0f),
                 juce::Justification::centredLeft);
 
     // Holes in use, with live openness; names to the right (the thumb's to the left)
@@ -224,11 +224,16 @@ InstrumentPage::InstrumentPage (AudioEngine& a) : audio (a)
 
     chartBox.addItem ("Whistle fingering", 1);
     chartBox.addItem ("Recorder fingering (baroque)", 2);
+    chartBox.addItem ("Register key on the thumb, twelfth (cylindrical reed pipes)", 3);
+    chartBox.addItem ("Octave key on the thumb (conical reed pipes)", 4);
     chartBox.setTooltip ("Which fingering chart the Tuning workshop's table and tuner use. The sound never uses a chart.");
     chartBox.onChange = [this]
     {
         const int id = chartBox.getSelectedId();
-        const auto changed = whistle::setChart (geometry, id == 2 ? whistle::FingeringChart::baroqueRecorder : whistle::FingeringChart::whistle);
+        const auto changed = whistle::setChart (geometry, id == 2   ? whistle::FingeringChart::baroqueRecorder
+                                                          : id == 3 ? whistle::FingeringChart::registerKey
+                                                          : id == 4 ? whistle::FingeringChart::octaveKey
+                                                                    : whistle::FingeringChart::whistle);
         refreshSliders();
         geometryChanged();
         if (onChartHolesChanged != nullptr && ! changed.empty())
@@ -266,7 +271,7 @@ InstrumentPage::InstrumentPage (AudioEngine& a) : audio (a)
         return addRow (std::move (name), min, max, step, "mm", get, set, true, kind);
     };
 
-    addHeading ("Bore");
+    addHeading ("Bore", Group::all);
     addRow ("Tuning slide (pulled out)", whistle::kSlideMin * 1000.0, whistle::kSlideMax * 1000.0, 0.1, "mm", [this] { return geometry.slide * 1000.0; },
             [this] (double v)
             {
@@ -294,7 +299,7 @@ InstrumentPage::InstrumentPage (AudioEngine& a) : audio (a)
     addRow ("Wall roughness (losses)", 1.0, 2.0, 0.01, "x", [this] { return geometry.wallLoss; }, [this] (double v) { geometry.wallLoss = v; })
         .setTooltip ("Sound lost at the bore's wall, as a multiple of a smooth metal tube (1). Rougher walls, such as wood, lose more: the resonances are weaker and the tone a little softer.");
 
-    addHeading ("Tone holes (unticked = plugged): position from the window, diameter");
+    addHeading ("Tone holes (unticked = plugged): position from the window, diameter", Group::all);
     for (int i = 0; i < whistle::kNumHoles; ++i)
     {
         holeRow[(size_t) i] = rows.size();
@@ -326,12 +331,16 @@ InstrumentPage::InstrumentPage (AudioEngine& a) : audio (a)
                 rows[r].label->setEnabled (on);
             }
         }
-        chartBox.setSelectedId (geometry.chart == whistle::FingeringChart::baroqueRecorder ? 2 : 1, juce::dontSendNotification);
+        chartBox.setSelectedId (geometry.chart == whistle::FingeringChart::baroqueRecorder ? 2
+                                : geometry.chart == whistle::FingeringChart::registerKey ? 3
+                                : geometry.chart == whistle::FingeringChart::octaveKey   ? 4
+                                                                                          : 1,
+                                juce::dontSendNotification);
 
         bellButton.setToggleState (geometry.bellClosesFoot, juce::dontSendNotification);
     });
 
-    addHeading ("Fipple");
+    addHeading ("Fipple", Group::fipple);
     addLength ("Windway height (jet thickness)", geometry.windwayHeight, 0.4, 3.0, 0.01)
         .setTooltip ("The height of the narrow channel the air leaves, which is the thickness of the jet. With the other settings unchanged, a thinner jet changes register at a lower breath.");
     addLength ("Windway length", geometry.windwayLength, 5.0, 80.0, 0.5)
@@ -343,8 +352,61 @@ InstrumentPage::InstrumentPage (AudioEngine& a) : audio (a)
     addLength ("Edge offset (into the pipe)", geometry.edgeOffset, -0.5, 0.5, 0.01)
         .setTooltip ("Where the edge sits relative to the jet's centre line; positive is into the pipe. At 0 the jet splits evenly and the even harmonics nearly vanish. More offset gives a stronger second harmonic, and too much stops some notes speaking.");
 
-    addHeading ("Voicing (jet behaviour)");
     auto& model = audio.whistleModel;
+    addHeading ("Reed", Group::reed);
+    addLength ("Slit at rest (opening)", geometry.reedOpening, 0.1, 1.5, 0.01)
+        .setTooltip ("The gap between the reed's tip and the lay when you aren't blowing. A wider slit lets more air through: "
+                     "louder and fuller, and it takes more breath to start and to shut.");
+    addLength ("Reed width", geometry.reedWidth, 2.0, 20.0, 0.1)
+        .setTooltip ("The width of the slit the air flows through. Wider drives the bore harder (louder), but too wide for the bore "
+                     "and notes stop starting.");
+    addRow ("Closing pressure (stiffness)", 500.0, 15000.0, 10.0, "Pa", [this] { return geometry.reedClosingPressure; },
+            [this] (double v) { geometry.reedClosingPressure = v; })
+        .setTooltip ("The pressure drop that shuts the reed: its stiffness times the slit. A soft reed (low) speaks at a gentle breath "
+                     "and buzzes soon; a hard reed needs more breath and gives more range. Notes start at about a third of this "
+                     "to half of it. A clarinet's reed is near 10 kPa; the presets' folk-pipe reed 3 kPa.");
+    addRow ("Reed motion", 0.0, 1.0, 1.0, "", [&model] { return (double) model.reedModel.load(); },
+            [&model] (double v) { model.reedModel = juce::roundToInt (v); }, false)
+        .setTooltip ("0 = the reed follows the pressure at once (no mass: the simplest reed that plays). 1 = it moves as a mass on "
+                     "a spring with the frequency and damping below, and stops against the lay: softer onsets, and a tone more "
+                     "like a clarinet's or saxophone's.");
+    addRow ("Reed frequency", 500.0, 6000.0, 10.0, "Hz", [this] { return geometry.reedFrequency; },
+            [this] (double v) { geometry.reedFrequency = v; })
+        .setTooltip ("The reed's own resonance (when it moves). Well above the notes it hardly changes them; nearer, it pulls them "
+                     "flat and colours the tone, and close to the bore's own resonances it can squeak.");
+    addRow ("Reed damping", 0.05, 2.0, 0.01, "", [this] { return geometry.reedDamping; },
+            [this] (double v) { geometry.reedDamping = v; })
+        .setTooltip ("How much the lip and the reed's own losses damp its motion. Light damping lets the reed's resonance compete "
+                     "with the bore's, so notes need more breath to start; the presets use 1 (a lip on the reed).");
+    addRow ("Reed moving area", 0.0, 200.0, 1.0, juce::String (juce::CharPointer_UTF8 ("mm\xc2\xb2")), [this] { return geometry.reedArea * 1.0e6; },
+            [this] (double v) { geometry.reedArea = v * 1.0e-6; })
+        .setTooltip ("The part of the reed that moves, which pushes air into the mouthpiece as it closes (when it moves). Like a "
+                     "little extra volume at the top: the notes play flatter.");
+    addRow ("Breath noise", 0.0, 1.0, 0.01, "", [&model] { return (double) model.breathNoise.load(); },
+            [&model] (double v) { model.breathNoise = (float) v; }, false)
+        .setTooltip ("Turbulence of the air jet inside the mouthpiece, a share of the flow through the slit: it grows with the "
+                     "breath and goes into the bore, so the bore's resonances colour it.");
+    addRow ("Upper octave vent at", 0.0, 120.0, 0.5, "mm", [this] { return geometry.upperVent.enabled ? geometry.upperVent.position * 1000.0 : 0.0; },
+            [this] (double v)
+            {
+                geometry.upperVent.enabled = v > 0.0;
+                geometry.upperVent.position = v * 0.001;
+                if (geometry.upperVent.diameter <= 0.0)
+                    geometry.upperVent.diameter = 0.001;
+            })
+        .setTooltip ("A second octave vent, as a saxophone has (0 = none): the thumb opens the thumb hole while the third finger "
+                     "hole is covered and this one, nearer the reed, once it is open, as the octave's quiet point moves up the "
+                     "bore with the notes. Needs the octave key chart's thumb hole.");
+    addRow ("Upper vent diameter", 0.3, 3.0, 0.05, "mm", [this] { return geometry.upperVent.diameter * 1000.0; },
+            [this] (double v) { geometry.upperVent.diameter = v * 0.001; })
+        .setTooltip ("Smaller vents move the low note less and lose more in the air rushing through them.");
+    addRow ("Hole flow loss", 0.0, 3.0, 0.05, "", [&model] { return (double) model.holeFlowLoss.load(); },
+            [&model] (double v) { model.holeFlowLoss = (float) v; }, false)
+        .setTooltip ("Loss in the air rushing in and out of the holes, which grows with its speed. It is what makes the register key "
+                     "work: in the small vent it damps the low note so the reed jumps to the next register. 0 = off; the reed pipes "
+                     "use 1 (the edge-separation loss as at a whistle's window).");
+
+    addHeading ("Voicing (jet behaviour)", Group::fipple);
     addRow ("Jet response (Strouhal f h/U)", 0.008, 0.05, 0.001, "", [&model] { return (double) model.jetStrouhal.load(); },
             [&model] (double v) { model.jetStrouhal = (float) v; }, false)
         .setTooltip ("The frequency the jet amplifies most, as a Strouhal number (frequency x windway height / jet speed). Higher: the registers change at a lower breath, so the upper notes need less air. Lower: they need more.");
@@ -406,7 +468,7 @@ InstrumentPage::InstrumentPage (AudioEngine& a) : audio (a)
                      "through: 1 = that physical resistance (a just-lifted finger changes little at first), 0 = off (the hole "
                      "acts as soon as the finger lifts).");
 
-    addHeading ("Finger impact (works without breath)");
+    addHeading ("Finger impact (works without breath)", Group::all);
     addRow ("Finger tap (air)", 0.0, 2.0, 0.01, "", [&model] { return (double) model.fingerTap.load(); },
             [&model] (double v) { model.fingerTap = (float) v; }, false)
         .setTooltip ("A finger landing on a hole pushes a short puff of air into the tube, which rings at whatever note the holes make: "
@@ -428,7 +490,7 @@ InstrumentPage::InstrumentPage (AudioEngine& a) : audio (a)
             [&model] (double v) { model.bodyRing = (float) v; }, false)
         .setTooltip ("How long the body rings after the impact (a Q factor). Wood damps it almost at once (10-20), thin metal keeps ringing (50 or more).");
 
-    addHeading ("Output (breath and hole response: Sensors tab)");
+    addHeading ("Output (breath and hole response: Sensors tab)", Group::all);
     addRow ("Breath scale", 0.2, 2.0, 0.01, "x", [&model] { return (double) model.breathScale.load(); },
             [&model] (double v) { model.breathScale = (float) v; }, false)
         .setTooltip ("How hard this instrument is blown, as a share of WARBL's breath response (Sensors tab) at full breath. "
@@ -534,18 +596,27 @@ juce::Slider& InstrumentPage::addRow (juce::String name, double min, double max,
         settingsContent.addAndMakeVisible (*row.help);
     }
     leftColumn.push_back (row.label.get());
+    leftGroup.push_back (addingGroup);
     rows.push_back (std::move (row));
     return *slider;
 }
 
-void InstrumentPage::addHeading (juce::String name)
+void InstrumentPage::addHeading (juce::String name, Group group)
 {
+    addingGroup = group;
     auto label = std::make_unique<juce::Label> (juce::String(), name);
     label->setColour (juce::Label::textColourId, accent);
     label->setFont (juce::FontOptions (16.5f, juce::Font::bold));
     settingsContent.addAndMakeVisible (*label);
     leftColumn.push_back (label.get());
+    leftGroup.push_back (group);
     headings.push_back (std::move (label));
+}
+
+bool InstrumentPage::shows (size_t i) const
+{
+    const auto group = leftGroup[i];
+    return group == Group::all || (group == Group::reed) == (geometry.mouthpiece == whistle::Mouthpiece::reed);
 }
 
 void InstrumentPage::setHoleEnabled (int index, bool enabled)
@@ -590,6 +661,11 @@ void InstrumentPage::refreshSliders()
 {
     for (auto& refresh : refreshers)
         refresh();
+    if (geometry.mouthpiece != laidOutFor)  // A reed pipe and a whistle show different settings
+    {
+        laidOutFor = geometry.mouthpiece;
+        resized();
+    }
 }
 
 void InstrumentPage::loadPreset (int index)
@@ -917,10 +993,11 @@ InstrumentPage::SettingsLayout InstrumentPage::settingsLayout (juce::Rectangle<i
     l.columns = l.width >= 1000 ? 2 : 1;
     l.columnWidth = l.columns == 2 ? (l.width - 30) / 2 : l.width;
     l.split = leftColumn.size();
+    // The second column starts at the mouthpiece's voicing: the jet's, or the reed's own section.
     if (l.columns == 2)
         for (size_t i = 0; i < leftColumn.size(); ++i)
             for (const auto& h : headings)
-                if (h.get() == leftColumn[i] && h->getText().startsWith ("Voicing"))
+                if (h.get() == leftColumn[i] && shows (i) && (h->getText().startsWith ("Voicing") || h->getText() == "Reed"))
                     l.split = std::min (l.split, i);
 
     // Rows as tall as the space allows (24-38 px), the text in proportion: big screens get big text.
@@ -929,6 +1006,8 @@ InstrumentPage::SettingsLayout InstrumentPage::settingsLayout (juce::Rectangle<i
         int lines = 0;
         for (size_t i = from; i < to; ++i)
         {
+            if (! shows (i))
+                continue;
             const auto row = std::find_if (rows.begin(), rows.end(), [&] (const auto& r) { return r.label.get() == leftColumn[i]; });
             lines += row != rows.end() && row->kind == RowKind::holeDiameter ? 0 : 1;
         }
@@ -1009,6 +1088,20 @@ void InstrumentPage::resized()
         {
             auto* c = leftColumn[i];
             const bool isHeading = std::any_of (headings.begin(), headings.end(), [c] (const auto& h) { return h.get() == c; });
+            const bool visible = shows (i);
+            c->setVisible (visible);
+            if (! isHeading)
+            {
+                rows[rowIndex].slider->setVisible (visible);
+                if (rows[rowIndex].help != nullptr)
+                    rows[rowIndex].help->setVisible (visible);
+            }
+            if (! visible)
+            {
+                if (! isHeading)
+                    ++rowIndex;
+                continue;
+            }
             if (isHeading)
             {
                 if (i != from)

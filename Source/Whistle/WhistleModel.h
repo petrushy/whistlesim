@@ -81,6 +81,7 @@ public:
     std::atomic<float> vortexLoss { 1.0f };  // See Voicing
     std::atomic<float> attackChiff { 0.0f };  // See Voicing
     std::atomic<float> fingerGapDamping { 0.0f };  // See Voicing
+    std::atomic<float> holeFlowLoss { 0.0f };      // See Voicing
     std::atomic<float> jetGain { 1.0f };  // See Voicing
     std::atomic<float> slowJetGrowth { 0.0f };  // See Voicing
     std::atomic<float> breathScale { 1.0f };  // See Voicing (applied by the caller to WARBL's breath)
@@ -93,6 +94,7 @@ public:
     std::atomic<float> jetFlatAbove { 0.0f };  // See Voicing
     std::atomic<float> jetFlatTop { 0.0f };  // See Voicing
     std::atomic<float> jetBend { 0.0f };  // See Voicing
+    std::atomic<int> reedModel { 0 };  // See Voicing
     std::atomic<float> fingerTap { 0.0f }, fingerSoftness { 4.0f }, bodyKnock { 0.0f }, bodyPitch { 1000.0f }, bodyRing { 15.0f };  // See Voicing
 
     // Sets all of the above that a Voicing holds, or reads them back.
@@ -194,10 +196,11 @@ private:
         // Per hole (full size): inner air mass (chimney and inner end correction) and outer air mass (outer end
         // correction, b / 2) in kg/m^4, the radiation resistance rho c / A in parallel with the outer mass
         // (Pa s/m^3), and the chimney's compliance when covered (m^3/Pa).
-        std::array<double, kNumHoles> holeInnerMass {}, holeOuterMass {}, holeRadiationResistance {}, holeCompliance {};
+        int ventSwitchHole = -1;  // Geometry::ventSwitchHole()
+        std::array<double, kNumHoles + 1> holeInnerMass {}, holeOuterMass {}, holeRadiationResistance {}, holeCompliance {}, holeArea {};
         // A partly open hole as a finger hovering at height d over it: d = gapHeight / (1 / openness - 1) (m), and
         // the viscous resistance of the ring-shaped gap, gapViscous / d^3 (Pa s/m^3).
-        std::array<double, kNumHoles> holeGapHeight {}, holeGapViscous {};
+        std::array<double, kNumHoles + 1> holeGapHeight {}, holeGapViscous {};
 
         float windowArea = 0.0f;
         float windowMass = 0.0f;     // Inertance of the air in the window, as M * 2 * rate / Z0 (trapezoidal rule), its outer part excluded.
@@ -217,11 +220,21 @@ private:
         std::array<float, kJetTaps> jetTaps {};
         float jetTapStep = 1.0f;
         float jetTapsCutoff = 0.0f;  // The cutoff they were made with
+
+        // A reed mouthpiece (Geometry::mouthpiece) in place of the jet and window: see reedEnd().
+        bool reed = false;
+        float reedOpening = 0.0004f, reedWidth = 0.012f, reedClosingPressure = 3000.0f, reedFrequency = 2000.0f, reedDamping = 0.35f,
+              reedArea = 0.0f;
     };
 
     void buildConfig (const Geometry&, Config&) const;
     void resetState();
     void tick (float& window, float& body);  // One sample at the internal rate: the two sources' sound.
+    // The top of a reed pipe, one sample: the reed's motion and the flow through it, given the wave arriving from the
+    // bore; sets the wave sent back (outgoing), topPressure and flowIntoBore.
+    void reedEnd (const Config&, float mouthPressure, float arrivingTop, float& outgoing);
+    // The breath noise's band (unit level), centred on noiseStrouhal x speed / h, for a jet of that speed and thickness.
+    float breathBand (float speed, float h);
 
     double hostRate = 48000.0, rate = 96000.0;
     int oversampling = 2;  // Internal samples per host sample: 2 below 88.2 kHz, 1 at 88.2 kHz and above
@@ -241,6 +254,8 @@ private:
     struct HoleFilter
     {
         double open = -1.0, gapDamping = -1.0;
+        double flowResistance = 0.0;  // The flow loss's resistance the filter was made with (Pa s / m^3)
+        double flowAmplitude = 0.0;   // The open branch's flow, peak followed (m^3 / s)
         double gj = 0.0;  // The bore's admittance at the junction
         double num[4] {}, flowNum[4] {}, den[4] {};
     };
@@ -265,6 +280,9 @@ private:
     int jetWrite = 0;
     float flowIntoBore = 0.0f;  // Through the window, last sample (m^3/s)
     float lastJetFlow = 0.0f;
+    float reedPosition = 0.0004f;  // The reed's opening (m; below 0 pressed onto the lay)
+    float reedSpeed = 0.0f;        // m/s, of the opening
+    float reedFlow = 0.0f;         // Through the slit, last sample (m^3/s)
     float windwaySpeed = 0.0f;  // Core speed of the air leaving the windway (m/s)
     float slowJetSpeed = 0.0f;  // Jet speed averaged over ~20 ms (for the attack chiff)
     float jetLock = 0.0f;       // How far the jet swings across the edge, 0..1, averaged over ~5 ms

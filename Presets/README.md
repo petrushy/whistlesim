@@ -109,6 +109,56 @@ Where each comes from, and how its voicing was found:
   WARBL's breath goes straight through. The pinched notes still need ~400 Pa (the Moeck's from ~210): their trouble is
   in the bore and holes, which aren't the Moeck's.
 
+## Reed pipes
+
+- **Reed pipe in D (simple reed), (moving reed)**: an experiment, not a model of any particular instrument. The
+  WARBL's six-hole whistle fingering on a 10 mm cylindrical cane-like bore (3 mm walls), with a single beating reed at
+  the closed top instead of the fipple (Geometry::mouthpiece). A closed cylinder sounds a quarter wavelength, so the
+  whistle-length body plays an octave below a whistle, D4 to C#5, and it overblows to the twelfth, not the octave.
+  A reed doesn't change register with breath (it plays the bore's strongest resonance), so the left thumb is a
+  register key, as on a clarinet: covered, the low register; lifted, the same fingering a twelfth up, A5 to F#6 (the
+  "register key" chart; D#5-G#5 are missing, as on a clarinet without its extra keys). The thumb hole is a 2 mm vent
+  ~6 cm below the reed, near where the twelfth's pressure is low and the low note's high. Opened alone it barely
+  helps: the reed stayed in its low register. What tips it is the loss in the air rushing through the small hole,
+  which grows with its speed (`holeFlowLoss`, the window's edge loss at the flow's amplitude; Dalmont et al. 2002,
+  Szwarcberg et al. 2024): it damps the low note, and the reed takes the twelfth. The loss acts on every open hole,
+  which pulls the low notes flatter than their twelfths; at 1 the tuner couldn't bring the registers together
+  (26 c rms), at 0.5 (used) both registers still sound. Tuned to the played pitch (`WhistleCheck playtune`), each
+  preset on its own: 20-21 c rms, the low notes up to ~30 c flat against twelfths near pitch (before the register
+  key, one register, ~7 c). The cross-fingered C natural is left out of the tuning: with the hole loss it doesn't
+  speak on the moving reed. The moving reed plays ~75 c below its resonances (the simple reed ~20), so the tuner
+  leaves out its high A (thumb off, all covered: its resonance is beyond the tuner's 80 c reach), which still plays
+  in breath sweeps (879 Hz from ~1.2 to 3.7 kPa); its C# plays ~55 c flat. Breath sweeps with the thumb off: every
+  scale note in its twelfth from ~1.2 kPa until the reed shuts at ~4 kPa. The reed: 0.4 mm slit at rest, 10 mm wide, shut by 3 kPa (a soft,
+  folk-pipe reed rather than a clarinet's ~10 kPa), so its notes speak from ~1.2 kPa and keep sounding as it beats up
+  to 5-8 kPa. The simple reed has no mass; the moving reed is a 3 kHz mass-spring, damped heavily (q 1, as by a lip:
+  lighter damping, q 0.35, let the reed's own resonance compete with the bore's high resonances and the notes needed
+  twice the breath to start) and pushes 10 mm² of air as it moves (that, like a small extra volume at the top, is
+  most of its flatness). WARBL's breath is scaled up and spread (breath scale 1.47, curve 0.62): a gentle 300 Pa of
+  WARBL breath gives ~1.3 kPa, just speaking, a strong 1.5 kPa gives ~3.5 kPa. Played on 2026-12-08: both
+  playable and reed-like, with a technique of their own; the simple reed a bit nasal, the moving reed more like a
+  saxophone or clarinet (before the register key: its twelfths are unplayed).
+- **Conical reed pipe in D**: the same fingering on a cone, 2.5 mm under the reed to 14 mm at the foot, 229 mm long:
+  a whistle's length, as a cone sounds like an open pipe (all the harmonics), D5-C#6. The left thumb is an octave key,
+  as on a saxophone: lifted, the same fingering plays an octave up, D6-B6 (the "octave key" chart). The first version
+  (2026-12-08, 19 cm, a 10 mm mouthpiece chamber) played "a bit dull but OK-ish" and had no octave: its chamber stood
+  in for some 10 cm of missing cone, which works for the low notes but put its second resonances 100-370 c sharp of
+  the octave once fingers lifted. At a whistle's length the cone is nearly complete (cut off ~5 cm from its tip), and
+  a 5 mm chamber (10 mm long, 6 mm straight), about the missing tip's volume, brings the octaves within ~20 c up to G.
+  The octave key works as the cylinders' register key does, through the loss in the air rushing through a small vent
+  (`holeFlowLoss` 1): opened alone, the reed stayed low. One vent can't serve every note, as on a saxophone: the
+  octave's quiet point moves up the bore as the notes rise. A vent at 75 mm gave D6 in tune but not A6, one at 50 mm
+  A6 but D6 150 c sharp. So, like a saxophone, it has two (Geometry::upperVent): the thumb opens a 1 mm vent at
+  60 mm while L3 is covered (D-G) and a 1 mm vent at 32 mm once L3 is lifted (A and up; the saxophone's G key
+  switches its vents so). Tuned to the played pitch (the tuner now measures a reed pipe's vented notes whatever
+  their resonance, which leaves out the vent's loss): 11.2 c rms, every scale note in both octaves within 20 c (the
+  top C# and C natural don't speak with the thumb off, and are left out). The moving reed, small slit (3 x 0.15
+  mm) and soft breath curve of the first version (scale 1, curve 0.5); output +10.2 dB. To be played. In the model the
+  low notes hold their register in a swell from ~1.4 to ~3.7 kPa, but a note started firmly (from ~1.6 kPa) with
+  the thumb covered can start on its octave: a narrow cone's second resonance is stronger than its first, and a
+  reed player keeps the low register with the lip, which the model has no way to do. A bigger reed area, a wider
+  slit, a stiffer or lower reed and more wall loss didn't steady it.
+
 ## Loudness and finger impact
 
 Every preset plays at about the loudness of the measured Golden, −14.6 dBFS over its test scale (WhistleCheck
