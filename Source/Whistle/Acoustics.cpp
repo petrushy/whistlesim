@@ -31,7 +31,7 @@ Complex throughCylinder (Complex zLoad, double z0, Complex k, double l)
 // outside (an inertance), the covered part like a closed chimney (a small compliance).
 Complex holeAdmittance (const Geometry& g, int hole, double openness, double omega)
 {
-    const double b = 0.5 * g.holes[(size_t) hole].diameter;
+    const double b = 0.5 * g.hole (hole).diameter;
     const double area = kPi * b * b;
     const double z0h = kAirDensity * kSpeedOfSound / area;
     const double k = omega / kSpeedOfSound;
@@ -76,7 +76,9 @@ Complex windowImpedance (const Geometry& g, const Openness& open, double hz)
     for (int i = 0; i < kNumHoles; ++i)
         if (g.holes[(size_t) i].enabled)
             order.push_back (i);
-    std::sort (order.begin(), order.end(), [&] (int a, int b) { return g.holes[(size_t) a].position > g.holes[(size_t) b].position; });
+    if (g.ventSwitchHole() >= 0)
+        order.push_back (kUpperVent);
+    std::sort (order.begin(), order.end(), [&] (int a, int b) { return g.hole (a).position > g.hole (b).position; });
 
     double x = g.boreLength;
     auto travelTo = [&] (double target)
@@ -94,14 +96,18 @@ Complex windowImpedance (const Geometry& g, const Openness& open, double hz)
 
     for (int hole : order)
     {
-        const double position = limit (0.0, g.boreLength, g.holes[(size_t) hole].position);
+        const double position = limit (0.0, g.boreLength, g.hole (hole).position);
         travelTo (position);
-        const double openness = limit (0.0, 1.0, open.holes[(size_t) hole]);
+        const double openness = limit (0.0, 1.0, g.openingOf (hole, open.holes));
         const double aHole = g.radiusAt (position);
         const Complex halfSeries = j * omega * kAirDensity * 0.5 * g.holeSeriesLength (hole, openness) / (kPi * aHole * aHole);
         z = halfSeries + 1.0 / (1.0 / (z + halfSeries) + holeAdmittance (g, hole, openness, omega));
     }
     travelTo (0.0);
+
+    // A reed pipe has no window: the reed closes the top, and the reed sees the bore itself.
+    if (g.mouthpiece == Mouthpiece::reed)
+        return z;
 
     // The window: a short opening the air moves through, in series as seen by the jet.
     // Its outer part radiates (as in WhistleModel): that air mass in parallel with rho c / Aw.
@@ -120,7 +126,10 @@ std::vector<double> resonances (const Geometry& g, const Openness& open, double 
     for (double f = fMin; f <= fMax; f *= step)
     {
         freqs.push_back (f);
-        mags.push_back (std::log (std::abs (windowImpedance (g, open, f))));
+        // A reed plays at the bore's impedance maxima (a closed end), a jet at the minima: the reed's are the
+        // minima of the admittance.
+        const double logZ = std::log (std::abs (windowImpedance (g, open, f)));
+        mags.push_back (g.mouthpiece == Mouthpiece::reed ? -logZ : logZ);
     }
 
     std::vector<double> found;
@@ -145,6 +154,8 @@ std::vector<int> chartHoles (const Geometry& g)
             holes.push_back (i);
         return holes;
     }
+    if ((g.chart == FingeringChart::registerKey || g.chart == FingeringChart::octaveKey) && g.holes[0].enabled)  // The thumb first, then the front holes
+        holes.push_back (0);
     for (int i = 1; i < kNumHoles; ++i)  // Front holes, top first
         if (g.holes[(size_t) i].enabled)
             holes.push_back (i);
@@ -201,6 +212,17 @@ std::string setChart (Geometry& g, FingeringChart chart)
         open (0, h[1].position - 0.25 * (h[2].position - h[1].position), 0.8 * h[1].diameter);
         if (! h[7].enabled)
             open (7, std::min (h[6].position + (h[6].position - h[5].position), g.boreLength - 0.02), 0.85 * h[6].diameter);
+    }
+    else if (chart == FingeringChart::registerKey || chart == FingeringChart::octaveKey)
+    {
+        // The register vent: small, a little above the top finger hole, near where the second register's pressure
+        // is low and the low note's high (a start; the tuner leaves its place and size to the maker).
+        open (0, 0.8 * h[(size_t) std::max (1, firstFrontHole (g))].position, 0.0015);
+        int front = 0;
+        for (int i = 1; i < kNumHoles; ++i)
+            front += h[(size_t) i].enabled ? 1 : 0;
+        if (front > 6)
+            plug (h[7].enabled ? 1 : 7);
     }
     else
     {
@@ -269,9 +291,39 @@ const std::vector<ChartFingering>& chartFor (FingeringChart chart)
         { "top C", "pxooxxoo", 24, 3 },                     { "top C#", "pxoxxoxox", 25, 3 },      { "top D", "pxoxxoxo", 26, 3 },
     };
 
+    // Register key (cylindrical reed pipes): finger 0 is the thumb hole, a register vent like a clarinet's register
+    // key, then the whistle's six. A cylinder closed at the reed overblows to the twelfth (its second resonance is 3x
+    // the first), so the second register is the same fingering with the thumb off, a twelfth up: D4-C#5 then A5-G#6,
+    // with a gap between (a clarinet fills it with extra keys). The vent's place and size are the maker's; the tuner
+    // sets the front holes, which on a cylinder serve both registers. A cone would overblow to the octave, but needs
+    // a nearly complete cone with large holes for its octaves to line up.
+    static const std::vector<ChartFingering> registerKey {
+        { "D", "xxxxxxx", 0, 1, bore },          { "E", "xxxxxxo", 2, 1, 6 },           { "F#", "xxxxxoo", 4, 1, 5 },
+        { "G", "xxxxooo", 5, 1, 4 },             { "A", "xxxoooo", 7, 1, 3 },           { "B", "xxooooo", 9, 1, 2 },
+        // The cross-fingered C natural is shown but left out: with the holes' flow loss it doesn't speak on the moving
+        // reed pipe (a cross-fingering is weak in a reed's low register; the Tuning tab can count it).
+        { "C nat", "xoxxooo", 10, 1, none, 1, false },  { "C#", "xoooooo", 11, 1, 1 },
+        { "high A", "oxxxxxx", 19, 2 },          { "high B", "oxxxxxo", 21, 2 },        { "high C#", "oxxxxoo", 23, 2 },
+        { "top D", "oxxxooo", 24, 2 },           { "top E", "oxxoooo", 26, 2 },         { "top F#", "oxooooo", 28, 2 },
+        { "top G", "ooxxooo", 29, 2, none, none, false }, { "top G#", "ooooooo", 30, 2, none, none, false },
+    };
+
+    // Octave key (conical reed pipes): the same, but a cone overblows to the octave, so the thumb off plays the same
+    // fingering an octave up, as a saxophone's octave key: D5-C#6 then D6-B6 (whistle names: the whistle's octaves).
+    static const std::vector<ChartFingering> octaveKey {
+        { "D", "xxxxxxx", 0, 1, bore },          { "E", "xxxxxxo", 2, 1, 6 },           { "F#", "xxxxxoo", 4, 1, 5 },
+        { "G", "xxxxooo", 5, 1, 4 },             { "A", "xxxoooo", 7, 1, 3 },           { "B", "xxooooo", 9, 1, 2 },
+        { "C nat", "xoxxooo", 10, 1, none, 1 },  { "C#", "xoooooo", 11, 1, 1 },
+        { "high D", "oxxxxxx", 12, 2 },          { "high E", "oxxxxxo", 14, 2 },        { "high F#", "oxxxxoo", 16, 2 },
+        { "high G", "oxxxooo", 17, 2 },          { "high A", "oxxoooo", 19, 2 },        { "high B", "oxooooo", 21, 2 },
+        { "high C nat", "ooxxooo", 22, 2, none, none, false }, { "high C#", "ooooooo", 23, 2, none, none, false },
+    };
+
     switch (chart)
     {
         case FingeringChart::baroqueRecorder: return recorder;
+        case FingeringChart::registerKey: return registerKey;
+        case FingeringChart::octaveKey: return octaveKey;
         case FingeringChart::whistle: break;
     }
     return whistle;
@@ -280,6 +332,16 @@ const std::vector<ChartFingering>& chartFor (FingeringChart chart)
 std::string fingeringId (const ChartFingering& c)
 {
     return std::string (c.name) + " " + c.pattern;
+}
+
+bool inRange (const Geometry& g, const ChartFingering& c)
+{
+    // A reed plays the bore's strongest resonance, whatever the breath (a jet's speed is what picks a flute's
+    // register). A cylinder's second register is the twelfth; a cone's is the octave, but with a mouthpiece chamber
+    // that keeps the low register steady it stays there, as a saxophone does without its octave key. So a reed pipe
+    // has one register unless its chart opens a register vent (the register key chart).
+    return g.mouthpiece != Mouthpiece::reed || c.reg < 2 || g.chart == FingeringChart::registerKey
+           || g.chart == FingeringChart::octaveKey;
 }
 
 bool fingeringCounts (const Geometry& g, const ChartFingering& c)
@@ -596,6 +658,8 @@ bool solveLinear (std::vector<std::vector<double>> a, std::vector<double> b, std
 double tuningWeight (const Geometry& g, const ChartFingering& c)
 {
     if (! fingeringCounts (g, c))
+        return 0.0;
+    if (! inRange (g, c))
         return 0.0;
     if (const auto set = g.tuning.weights.find (fingeringId (c)); set != g.tuning.weights.end())
         return set->second;  // The player's own

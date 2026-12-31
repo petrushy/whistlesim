@@ -252,7 +252,7 @@ void ModelPage::updateImpedance()
     // Recompute only when the fingering or the instrument changed, at most a few times a second.
     const auto now = juce::Time::getMillisecondCounterHiRes();
     juce::String signature;
-    signature << geometry.boreLength << geometry.windowLength << geometry.windwayHeight << geometry.boreDiameterTop << geometry.boreDiameterFoot;
+    signature << (int) geometry.mouthpiece << geometry.boreLength << geometry.windowLength << geometry.windwayHeight << geometry.boreDiameterTop << geometry.boreDiameterFoot;
     for (const auto& h : geometry.holes)
         signature << (h.enabled ? "+" : "-") << h.position << h.diameter;
     bool changed = signature != impedanceGeometry || std::abs (audio.shownFootOpenness.load() - impedanceFoot) > 0.05;
@@ -269,9 +269,11 @@ void ModelPage::updateImpedance()
     open.foot = impedanceFoot = audio.shownFootOpenness.load();
 
     impedanceDb.clear();
+    const bool reed = geometry.mouthpiece == whistle::Mouthpiece::reed;
     for (auto hz : impedanceHz)
-        // Admittance: the jet sees the bore and the window in series, so it plays at minima of their impedance.
-        impedanceDb.push_back ((float) (-20.0 * std::log10 (std::abs (whistle::windowImpedance (geometry, open, hz)) + 1.0)));
+        // Admittance: the jet sees the bore and the window in series, so it plays at minima of their impedance. A reed
+        // at a closed end plays at the maxima: the impedance itself.
+        impedanceDb.push_back ((float) ((reed ? 20.0 : -20.0) * std::log10 (std::abs (whistle::windowImpedance (geometry, open, hz)) + 1.0)));
     resonanceHz.clear();
     const float top = impedanceDb.empty() ? 0.0f : *std::max_element (impedanceDb.begin(), impedanceDb.end());
     for (size_t k = 1; k + 1 < impedanceDb.size(); ++k)
@@ -306,7 +308,10 @@ void ModelPage::paint (juce::Graphics& g)
     auto lower = area;
 
     const float split = upper.getWidth() * 0.46f;
-    paintWindow (g, upper.removeFromLeft (split));
+    if (geometry.mouthpiece == whistle::Mouthpiece::reed)
+        paintReed (g, upper.removeFromLeft (split));
+    else
+        paintWindow (g, upper.removeFromLeft (split));
     upper.removeFromLeft (8.0f);
     paintEdgeSignals (g, upper);
     paintJetAndBore (g, lower.removeFromLeft (split));
@@ -335,6 +340,38 @@ void ModelPage::paintChain (juce::Graphics& g, juce::Rectangle<float> area)
     auto pa = [] (float v) { return juce::String (juce::roundToInt (v)) + " Pa"; };
 
     struct Block { juce::String heading, line1, line2, settings; };
+    if (geometry.mouthpiece == whistle::Mouthpiece::reed)
+    {
+        // The reed's swing over the last two periods: its opening (snap.deflection), and how long it is shut.
+        float lowest = 1.0e9f, highest = -1.0e9f, flowPower = 0.0f;
+        int count = 0, shut = 0;
+        if (playing)
+            for (auto i = (size_t) std::max (0.0, cycleStart - period); i < (size_t) (cycleStart + period) && i < snap.deflection.size(); ++i)
+            {
+                lowest = std::min (lowest, snap.deflection[i]);
+                highest = std::max (highest, snap.deflection[i]);
+                flowPower += snap.jetFlow[i] * snap.jetFlow[i];
+                shut += snap.deflection[i] <= 0.0f ? 1 : 0;
+                ++count;
+            }
+        const float flowRms = count > 0 ? std::sqrt (flowPower / (float) count) : 0.0f;
+        const std::vector<Block> reedBlocks {
+            { "Breath", "mouth " + pa (snap.pressure), juce::String (juce::roundToInt (100.0 * snap.pressure / geometry.reedClosingPressure)) + " % of the closing pressure",
+              "Sensors tab: breath curve; Instrument tab: breath scale, curve" },
+            { "Reed", playing ? "opens " + juce::String (std::max (0.0f, lowest) * 1000.0f, 2) + " .. " + juce::String (highest * 1000.0f, 2) + " mm" : juce::String ("-"),
+              playing ? "shut " + juce::String (juce::roundToInt (100.0f * (float) shut / (float) std::max (1, count))) + " % of the time" : juce::String(),
+              "Slit, closing pressure, reed motion, frequency, damping" },
+            { "Flow through the slit", playing ? juce::String (flowRms * 1.0e6f, 0) + juce::String::fromUTF8 (" cm\xc2\xb3/s rms") : juce::String ("-"),
+              "jet in the mouthpiece " + juce::String (snap.jetSpeed, 1) + " m/s", "Reed width, slit, breath noise" },
+            { "Bore", playing ? juce::String (f0, 1) + " Hz " + noteName (f0, geometry.referenceA) : juce::String ("not sounding"),
+              reg > 0 ? "register " + juce::String (reg) + " (resonance " + juce::String (reg) + ")" : juce::String(),
+              "Instrument tab: bore, holes, wall; finger gap damping" },
+            { "Sound out", juce::String (levelDb, 1) + " dB re 100 dB SPL", "holes and foot", "Output level; room: Monitor tab" },
+        };
+        paintBlocks (g, area, reedBlocks.size(), [&] (size_t i) { const auto& b = reedBlocks[i]; return std::array<juce::String, 4> { b.heading, b.line1, b.line2, b.settings }; },
+                     1, 1, 3);
+        return;
+    }
     const std::vector<Block> blocks {
         { "Breath", "mouth " + pa (snap.pressure), "", "Sensors tab: breath curve" },
         { "Windway", "jet speed " + juce::String (snap.jetSpeed, 1) + " m/s", "(" + juce::String (bernoulli, 1) + " steady); flow " + juce::String (juce::roundToInt (100.0f * snap.flowShare)) + " %",
@@ -354,14 +391,22 @@ void ModelPage::paintChain (juce::Graphics& g, juce::Rectangle<float> area)
         { "Sound out", juce::String (levelDb, 1) + " dB re 100 dB SPL", "window + holes and foot", "Output level; room: Monitor tab" },
     };
 
+    paintBlocks (g, area, blocks.size(), [&] (size_t i) { const auto& b = blocks[i]; return std::array<juce::String, 4> { b.heading, b.line1, b.line2, b.settings }; },
+                 2, 3, 5);
+}
+
+void ModelPage::paintBlocks (juce::Graphics& g, juce::Rectangle<float> area, size_t count,
+                             const std::function<std::array<juce::String, 4> (size_t)>& block, size_t accentFrom, size_t accentTo, size_t warmAt)
+{
     const float gap = 18.0f;
-    const float width = (area.getWidth() - gap * (float) (blocks.size() - 1)) / (float) blocks.size();
-    for (size_t i = 0; i < blocks.size(); ++i)
+    const float width = (area.getWidth() - gap * (float) (count - 1)) / (float) count;
+    for (size_t i = 0; i < count; ++i)
     {
+        const auto [heading, line1, line2, settings] = block (i);
         auto r = area.withX (area.getX() + (float) i * (width + gap)).withWidth (width);
         g.setColour (panel);
         g.fillRoundedRectangle (r, 6.0f);
-        if (i + 1 < blocks.size())
+        if (i + 1 < count)
         {
             const float y = r.getCentreY();
             juce::Path arrow;
@@ -370,16 +415,16 @@ void ModelPage::paintChain (juce::Graphics& g, juce::Rectangle<float> area)
             g.fillPath (arrow);
         }
         r = r.reduced (8.0f, 6.0f);
-        g.setColour (i == 2 || i == 3 ? accent : i == 5 ? warm : text);
+        g.setColour (i >= accentFrom && i <= accentTo ? accent : i == warmAt ? warm : text);
         g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
-        g.drawFittedText (blocks[i].heading, r.removeFromTop (17.0f).toNearestInt(), juce::Justification::left, 1);
+        g.drawFittedText (heading, r.removeFromTop (17.0f).toNearestInt(), juce::Justification::left, 1);
         g.setColour (text);
         g.setFont (12.0f);
-        g.drawFittedText (blocks[i].line1, r.removeFromTop (16.0f).toNearestInt(), juce::Justification::left, 1, 0.8f);
-        g.drawFittedText (blocks[i].line2, r.removeFromTop (16.0f).toNearestInt(), juce::Justification::left, 1, 0.8f);
+        g.drawFittedText (line1, r.removeFromTop (16.0f).toNearestInt(), juce::Justification::left, 1, 0.8f);
+        g.drawFittedText (line2, r.removeFromTop (16.0f).toNearestInt(), juce::Justification::left, 1, 0.8f);
         g.setColour (dim);
         g.setFont (11.0f);
-        g.drawFittedText (blocks[i].settings, r.toNearestInt(), juce::Justification::bottomLeft, 3, 0.8f);
+        g.drawFittedText (settings, r.toNearestInt(), juce::Justification::bottomLeft, 3, 0.8f);
     }
 }
 
@@ -495,14 +540,83 @@ void ModelPage::paintWindow (juce::Graphics& g, juce::Rectangle<float> area)
     g.drawText ("sound", juce::Rectangle<float> (pushX - 50.0f, plot.getY(), 46.0f, 14.0f), juce::Justification::right);
 }
 
+void ModelPage::paintReed (juce::Graphics& g, juce::Rectangle<float> area)
+{
+    g.setColour (panel);
+    g.fillRoundedRectangle (area, 6.0f);
+    area = area.reduced (10.0f);
+    title (g, area.removeFromTop (46.0f), "The reed over the slit (slow motion)",
+           "The breath pushes the reed (blue) towards the lay, from where it rests (dashed); the sound in the mouthpiece swings it "
+           "open and shut, and while it is shut no air gets in. The flow through the slit (orange) is what drives the bore.");
+
+    const float h0 = (float) geometry.reedOpening;
+    if (h0 <= 0.0f)
+        return;
+    auto plot = area.reduced (30.0f, 20.0f);
+    const float layY = plot.getBottom() - 20.0f;
+    const float scale = (plot.getHeight() - 40.0f) / (1.8f * h0);  // px per m: room for the reed opening to 1.8 x its rest
+    const float clampX = plot.getX(), tipX = plot.getRight() - 40.0f;
+
+    // The lay (the mouthpiece's flat the reed closes on), and the reed's rest position.
+    g.setColour (dim);
+    g.fillRect (juce::Rectangle<float> (clampX, layY, plot.getWidth(), 6.0f));
+    g.setFont (11.0f);
+    g.drawText ("lay", juce::Rectangle<float> (clampX, layY + 8.0f, 60.0f, 12.0f), juce::Justification::left);
+    juce::Path rest;
+    rest.startNewSubPath (clampX, layY - 2.0f);
+    rest.lineTo (tipX, layY - h0 * scale);
+    float dashes[] = { 5.0f, 4.0f };
+    juce::Path dashed;
+    juce::PathStrokeType (1.2f).createDashedStroke (dashed, rest, dashes, 2);
+    g.fillPath (dashed);
+
+    if (! playing)
+    {
+        g.setColour (text);
+        g.drawText (snap.pressure > 50.0f ? "not sounding yet" : "blow to start", plot, juce::Justification::centred);
+        return;
+    }
+    const float opening = at (snap.deflection, shownTime), flow = at (snap.jetFlow, shownTime), drop = at (snap.drive, shownTime);
+    // The reed bends from its clamp: a straight line to the tip is enough to see it move.
+    juce::Path reed;
+    reed.startNewSubPath (clampX, layY - 2.0f);
+    reed.lineTo (tipX, layY - std::max (0.0f, opening) * scale);
+    g.setColour (accent);
+    g.strokePath (reed, juce::PathStrokeType (4.0f));
+
+    // The flow through the slit, as an arrow into the mouthpiece (its length in proportion to its most).
+    float flowMax = 1.0e-12f;
+    for (auto i = (size_t) std::max (0.0, cycleStart - period); i < (size_t) (cycleStart + period) && i < snap.jetFlow.size(); ++i)
+        flowMax = std::max (flowMax, std::abs (snap.jetFlow[i]));
+    const float arrowLength = 60.0f * juce::jlimit (-1.0f, 1.0f, flow / flowMax);
+    if (std::abs (arrowLength) > 2.0f)
+    {
+        juce::Path arrow;
+        const float y = layY - 0.5f * std::max (0.0f, opening) * scale;
+        arrow.addArrow ({ tipX + 30.0f, y, tipX + 30.0f - arrowLength, y }, 3.0f, 10.0f, 8.0f);
+        g.setColour (warm);
+        g.fillPath (arrow);
+    }
+    g.setColour (text);
+    g.drawText ("slit " + juce::String (std::max (0.0f, opening) * 1000.0f, 2) + " mm" + (opening <= 0.0f ? " (shut)" : "") + ", drop across it "
+                    + juce::String (juce::roundToInt (drop)) + " Pa",
+                plot.withHeight (14.0f), juce::Justification::left);
+}
+
 void ModelPage::paintEdgeSignals (juce::Graphics& g, juce::Rectangle<float> area)
 {
     g.setColour (panel);
     g.fillRoundedRectangle (area, 6.0f);
     area = area.reduced (10.0f);
-    title (g, area.removeFromTop (46.0f), "At the edge, over two periods",
-           "Beyond one half-width from the edge (shaded) the jet goes all one way: the further it swings past, the squarer "
-           "its flow and the richer the tone. An offset edge makes the two halves unequal: even harmonics.");
+    const bool reed = geometry.mouthpiece == whistle::Mouthpiece::reed;
+    if (reed)
+        title (g, area.removeFromTop (46.0f), "At the reed, over two periods",
+               "Blowing harder, the reed spends longer shut against the lay (below the line): the flow comes in shorter pulses and "
+               "the tone gets brighter and buzzier.");
+    else
+        title (g, area.removeFromTop (46.0f), "At the edge, over two periods",
+               "Beyond one half-width from the edge (shaded) the jet goes all one way: the further it swings past, the squarer "
+               "its flow and the richer the tone. An offset edge makes the two halves unequal: even harmonics.");
     if (! playing)
         return;
 
@@ -515,7 +629,15 @@ void ModelPage::paintEdgeSignals (juce::Graphics& g, juce::Rectangle<float> area
     const float reach = std::max ({ 2.0f, std::abs (swingMin), std::abs (swingMax) }) * 1.1f;
 
     struct Trace { juce::String name; std::function<float (double)> value; float range; juce::Colour colour; bool band; };
-    const std::vector<Trace> traces {
+    float reedFlowMax = 1.0e-12f;
+    for (auto i = (size_t) std::max (0.0, from); i < (size_t) to && i < snap.jetFlow.size(); ++i)
+        reedFlowMax = std::max (reedFlowMax, std::abs (snap.jetFlow[i]));
+    const float h0 = std::max (1.0e-6f, (float) geometry.reedOpening), closing = std::max (1.0f, (float) geometry.reedClosingPressure);
+    const std::vector<Trace> traces = reed ? std::vector<Trace> {
+        { "reed opening (of its opening at rest; below the line: pressed on the lay)", [&] (double i) { return at (snap.deflection, i) / h0; }, 1.8f, accent, false },
+        { "flow through the slit (of its most)", [&] (double i) { return at (snap.jetFlow, i) / reedFlowMax; }, 1.1f, accent.brighter (0.4f), false },
+        { "pressure drop across the reed (of the closing pressure)", [&] (double i) { return at (snap.drive, i) / closing; }, 1.8f, warm, false },
+    } : std::vector<Trace> {
         { "jet centre line minus edge, in half-widths", [&] (double i) { return (at (snap.deflection, i) - snap.edge) / halfWidth; }, reach, accent, true },
         { "jet flow into the pipe (of its most)", [&] (double i) { return at (snap.jetFlow, i) / maxJetFlow; }, 1.1f, accent.brighter (0.4f), false },
         { "sound's flow through the window", [&] (double i) { return at (snap.windowFlow, i) / flowMax; }, 1.1f, warm, false },
@@ -561,9 +683,14 @@ void ModelPage::paintJetAndBore (juce::Graphics& g, juce::Rectangle<float> area)
     g.setColour (panel);
     g.fillRoundedRectangle (area, 6.0f);
     area = area.reduced (10.0f);
-    title (g, area.removeFromTop (46.0f), "Which resonance sounds",
-           "Orange: the bore's resonances for this fingering (how easily air moves in and out at the window). Blue: how strongly the jet amplifies "
-           "each frequency at this breath. Blowing harder moves the blue curve up, towards the next register.");
+    if (geometry.mouthpiece == whistle::Mouthpiece::reed)
+        title (g, area.removeFromTop (46.0f), "Which resonance sounds",
+               "Orange: the bore's resonances for this fingering, as the reed sees them at the closed top (peaks of its impedance: how "
+               "strongly the air answers a push). The reed drives them all; the strongest low one usually wins.");
+    else
+        title (g, area.removeFromTop (46.0f), "Which resonance sounds",
+               "Orange: the bore's resonances for this fingering (how easily air moves in and out at the window). Blue: how strongly the jet amplifies "
+               "each frequency at this breath. Blowing harder moves the blue curve up, towards the next register.");
 
     auto plot = area.withTrimmedBottom (16.0f);
     g.setColour (grid);
@@ -605,7 +732,7 @@ void ModelPage::paintJetAndBore (juce::Graphics& g, juce::Rectangle<float> area)
 
     // The jet's preference: its band-pass stages around the band centre, times the slow jet's extra growth for
     // long waves; relative to its best, over 40 dB.
-    if (snap.bandCentre > 0.0f && snap.jetSpeed >= 2.0f)
+    if (geometry.mouthpiece == whistle::Mouthpiece::fipple && snap.bandCentre > 0.0f && snap.jetSpeed >= 2.0f)
     {
         juce::Path p;
         const double fc = snap.bandCentre, q = std::max (0.1f, snap.jetQ);
@@ -654,9 +781,14 @@ void ModelPage::paintHarmonics (juce::Graphics& g, juce::Rectangle<float> area)
     g.setColour (panel);
     g.fillRoundedRectangle (area, 6.0f);
     area = area.reduced (10.0f);
-    title (g, area.removeFromTop (46.0f), "Harmonics of the sound",
-           "In dB below the fundamental. Real high-D whistles (tools/Real-examples): bottom D about -2 dB at H2 and H3; "
-           "first-octave average -12, -15, -26, -23; the second octave is nearly pure (-31).");
+    if (geometry.mouthpiece == whistle::Mouthpiece::reed)
+        title (g, area.removeFromTop (46.0f), "Harmonics of the sound",
+               "In dB below the fundamental. A reed on a cylinder (closed at the top) favours the odd harmonics (H3, H5...); the even "
+               "ones grow as the reed starts to beat.");
+    else
+        title (g, area.removeFromTop (46.0f), "Harmonics of the sound",
+               "In dB below the fundamental. Real high-D whistles (tools/Real-examples): bottom D about -2 dB at H2 and H3; "
+               "first-octave average -12, -15, -26, -23; the second octave is nearly pure (-31).");
     if (! playing)
         return;
 
@@ -687,7 +819,8 @@ void ModelPage::paintHarmonics (juce::Graphics& g, juce::Rectangle<float> area)
             g.drawText (juce::String (juce::roundToInt (harmonicsDb[(size_t) k])), juce::Rectangle<float> (x, top - 13.0f, slot, 12.0f), juce::Justification::centred);
     }
     g.setColour (dim);
-    g.drawText ("blue: even (from the edge offset), orange: odd (from the jet's switching)", plot.withHeight (12.0f).translated (30.0f, -12.0f),
+    g.drawText (geometry.mouthpiece == whistle::Mouthpiece::reed ? "blue: even (from the reed beating), orange: odd (the closed pipe's)"
+                                                                   : "blue: even (from the edge offset), orange: odd (from the jet's switching)", plot.withHeight (12.0f).translated (30.0f, -12.0f),
                 juce::Justification::left);
 }
 
@@ -715,7 +848,7 @@ void ModelPage::paintBore (juce::Graphics& g, juce::Rectangle<float> area)
     g.drawRect (juce::Rectangle<float> (x0, yc - tube, x1 - x0, 2.0f * tube), 1.0f);
     g.setColour (dim);
     g.setFont (10.0f);
-    g.drawText ("window", juce::Rectangle<float> (x0 - 40.0f, yc + tube + 2.0f, 80.0f, 12.0f), juce::Justification::centred);
+    g.drawText (geometry.mouthpiece == whistle::Mouthpiece::reed ? "reed" : "window", juce::Rectangle<float> (x0 - 40.0f, yc + tube + 2.0f, 80.0f, 12.0f), juce::Justification::centred);
     g.drawText ("foot", juce::Rectangle<float> (x1 - 40.0f, yc + tube + 2.0f, 80.0f, 12.0f), juce::Justification::centred);
     for (int i = 0; i < whistle::kNumHoles; ++i)
     {

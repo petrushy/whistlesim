@@ -88,7 +88,12 @@ private:
     juce::Slider& addRow (juce::String name, double min, double max, double step, juce::String unit,
                           std::function<double()> get, std::function<void (double)> set, bool changesGeometry = true,
                           RowKind kind = RowKind::normal);
-    void addHeading (juce::String name);
+    // Which instruments a heading's section (and its rows) is for: every one, or only those with a fipple or a reed.
+    enum class Group { all, fipple, reed };
+    void addHeading (juce::String name, Group group = Group::all);
+    Group addingGroup = Group::all;
+    bool shows (size_t leftColumnIndex) const;  // Whether that row or heading is for the instrument as it is
+    whistle::Mouthpiece laidOutFor = whistle::Mouthpiece::fipple;
 
     struct SettingsLayout
     {
@@ -141,6 +146,7 @@ private:
     std::vector<std::function<void()>> refreshers;  // Read each slider's value back from the geometry.
     std::vector<std::unique_ptr<juce::Label>> headings;
     std::vector<juce::Component*> leftColumn;  // In layout order, inside settingsContent.
+    std::vector<Group> leftGroup;              // Each one's group (see addHeading)
     juce::Component settingsContent;           // The rows and headings
     juce::Viewport settingsView;               // Scrolls them
 

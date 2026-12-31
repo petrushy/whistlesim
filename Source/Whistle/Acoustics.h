@@ -26,10 +26,11 @@ struct Openness
     static Openness fromPattern (const char* pattern);
 };
 
-// Impedance seen at the window: the bore with its holes plus the window opening itself (Pa s / m^3).
+// Impedance seen at the window: the bore with its holes plus the window opening itself (Pa s / m^3). For a reed
+// pipe, the bore's own impedance at its closed top, where the reed is.
 std::complex<double> windowImpedance (const Geometry&, const Openness&, double hz);
 
-// Resonance frequencies (impedance minima at the window) between fMin and fMax, lowest first.
+// Resonance frequencies (impedance minima at the window; for a reed pipe the maxima) between fMin and fMax, lowest first.
 // For a flute-like instrument these are where it can sound: the first is the low register,
 // the second the overblown register.
 std::vector<double> resonances (const Geometry&, const Openness&, double fMin = 150.0, double fMax = 5000.0);
@@ -67,12 +68,17 @@ const std::vector<ChartFingering>& chartFor (FingeringChart);
 
 // Changes the chart, opening the holes it needs and plugging the ones it doesn't: the recorder chart uses all eight
 // (a whistle gets a thumb hole and L1, or R4, at starting places for the tuner); the whistle chart six front holes
-// (no thumb; L2-R4 if R4 is open, else L1-R3). Returns the names of the holes opened and plugged, e.g.
+// (no thumb; L2-R4 if R4 is open, else L1-R3); the register key chart those six and a small thumb vent. Returns the names of the holes opened and plugged, e.g.
 // "opened LT, L1", empty if none changed.
 std::string setChart (Geometry&, FingeringChart);
 
 // A fingering's name in the tuning goal (TuningGoal::fingerings): note name and pattern, e.g. "high D xxxxxx".
 std::string fingeringId (const ChartFingering&);
+
+// Whether the fingering is one of this instrument's notes at all: a reed pipe plays one register unless its chart
+// has a register key (a reed doesn't change register with breath), so the whistle chart's upper octaves aren't its
+// notes. Notes that aren't count nowhere.
+bool inRange (const Geometry&, const ChartFingering&);
 
 // Whether the tuner and the error figures count this fingering: the chart's default unless the goal says otherwise.
 bool fingeringCounts (const Geometry&, const ChartFingering&);
