@@ -932,9 +932,20 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
             const double open = limit (0.0, 1.0, (double) current.openness[(size_t) hole]);
             const double gapDamping = fingerGapDamping.load (std::memory_order_relaxed);
             auto& filter = holeFilters[(size_t) jn];
-            if (! exactlyEqual (open, filter.open) || ! exactlyEqual (gapDamping, filter.gapDamping))
+            // A rapidly changing gap sheds energy while the bore retunes. Approximate this
+            // unresolved loss with a series resistance in the hole, separate from steady
+            // viscous drag. Use actual aperture travel per second (including control ramps).
+            // A full stroke in 15 ms saturates the estimate. Smooth over ~1 ms so sensor
+            // frame boundaries don't step the resistance. Both times are empirical.
+            const double apertureChange = filter.open < 0.0 ? 0.0 : std::abs (open - filter.open);
+            const double speedFraction = std::min (1.0, apertureChange * rate * 0.015);
+            double motion = filter.open < 0.0 ? 0.0 : filter.motion;
+            motion += (speedFraction - motion) * (1000.0 / rate);
+            if (motion < 1.0e-5 && speedFraction == 0.0)
+                motion = 0.0;
+            if (! exactlyEqual (motion, filter.motion) || ! exactlyEqual (open, filter.open) || ! exactlyEqual (gapDamping, filter.gapDamping))
             {
-                // Remade only when the openness or the gap damping changed (the rest is the geometry's).
+                filter.motion = motion;
                 const double mi = cfg.holeInnerMass[(size_t) hole], mr = cfg.holeOuterMass[(size_t) hole];
                 const double r = cfg.holeRadiationResistance[(size_t) hole];
                 // A fully open hole keeps a trace of compliance: avoids a pole-zero pair exactly at the Nyquist frequency.
@@ -952,6 +963,11 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
                     const double gap = cfg.holeGapHeight[(size_t) hole] / (1.0 / open - 1.0);
                     orv = std::min (1.0e15, gapDamping * open * cfg.holeGapViscous[(size_t) hole] / (gap * gap * gap));
                 }
+
+                // Scale by the hole impedance and taper away as the finger clears the rim.
+                // This is the scaled resistance (open * R). A sealed hole has zero flow.
+                constexpr double motionLoss = 1.0;
+                orv += motionLoss * r * motion * (1.0 - open) * (1.0 - open);
 
                 // Open branch Y_o = open (r + s mr) / (mi mr s^2 + ((mi + mr) r + orv mr) s + orv r), covered part s C.
                 // p / sum = G Do / D, open-branch flow / sum = G open (r + s mr) / D, with Do the open branch's
