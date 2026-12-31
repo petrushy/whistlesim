@@ -1,0 +1,166 @@
+{
+    "format": "warbl-whistle",
+    "version": 1,
+    "name": "D whistle, Golden (eddies)",
+    "bore": {
+        "length_mm": 266.419272,
+        "diameterTop_mm": 12.5,
+        "diameterFoot_mm": 12.5,
+        "wallThickness_mm": 1.8,
+        "wallLoss": 1.0,
+        "headLength_mm": 12.2,
+        "headDiameter_mm": 10.528067,
+        "headStraightLength_mm": 8.2,
+        "slide_mm": 0.0
+    },
+    "holes": [
+        {
+            "name": "L2",
+            "position_mm": 120.680834,
+            "diameter_mm": 6.05469
+        },
+        {
+            "name": "L3",
+            "position_mm": 140.43787,
+            "diameter_mm": 6.5
+        },
+        {
+            "name": "R1",
+            "position_mm": 157.753665,
+            "diameter_mm": 5.9
+        },
+        {
+            "name": "R2",
+            "position_mm": 181.960344,
+            "diameter_mm": 5.5
+        },
+        {
+            "name": "R3",
+            "position_mm": 200.708993,
+            "diameter_mm": 8.0
+        },
+        {
+            "name": "R4",
+            "position_mm": 227.322941,
+            "diameter_mm": 7.6
+        }
+    ],
+    "bellClosesFoot": false,
+    "fingeringChart": "whistle",
+    "referenceA_Hz": 440.0,
+    "chartTranspose": 0,
+    "tuning": {
+        "temperament": "best for the keys",
+        "towardEqual": 0.0,
+        "majorKeys": [
+            0.8,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.7,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+        ],
+        "minorKeys": [
+            0.0,
+            0.0,
+            0.7,
+            0.0,
+            0.5,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.75,
+            0.0,
+            0.0
+        ],
+        "fingerings": {},
+        "topHoleFor": "C natural",
+        "lowestNote": "D5",
+        "tuneHoleSizes": true,
+        "shapeHead": true,
+        "breathPosition": [
+            0.5,
+            0.72
+        ],
+        "useLearnedBreath": true,
+        "customCents": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+        ],
+        "learnedBreath_Pa": {
+            "A xxoooo": 1221.255748,
+            "B xooooo": 1388.700981,
+            "C# oooooo": 1579.104473,
+            "D xxxxxx": 778.931372,
+            "E xxxxxo": 885.729924,
+            "F# xxxxoo": 1007.171525,
+            "G xxxooo": 1074.000539,
+            "high A xxoooo": 2640.093753,
+            "high D oxxxxx": 1683.883046,
+            "high E xxxxxo": 1914.758675,
+            "high F# xxxxoo": 2177.289445,
+            "high G xxxooo": 2321.759483
+        },
+        "weights": {}
+    },
+    "fipple": {
+        "windwayHeight_mm": 0.97,
+        "windwayLength_mm": 24.0,
+        "windowLength_mm": 5.8,
+        "windowWidth_mm": 7.7,
+        "edgeOffset_mm": 0.2
+    },
+    "voicing": {
+        "jetStrouhal": 0.019,
+        "jetConvection": 0.6,
+        "breathNoise": 0.0,
+        "outputGain_dB": -3.0,
+        "directNoise": 0.0,
+        "windwayMass": 1.0,
+        "windwayFriction": 1.0,
+        "vortexLoss": 0.24,
+        "attackChiff": 0.3,
+        "fingerGapDamping": 0.0,
+        "jetGain": 2.0,
+        "slowJetGrowth": 0.0,
+        "jetStages": 1,
+        "breathScale": 1.0,
+        "breathCurve": 1.0,
+        "jetLowReynolds": 1500.0,
+        "jetFlatAbove": 0.0,
+        "jetFlatTop": 0.0,
+        "jetSpreading": 0.1,
+        "jetModel": 0,
+        "jetThinning": 0.0,
+        "jetCutoff": 0.3,
+        "jetBend_Pa": -4.0,
+        "fingerTap": 0.2,
+        "fingerSoftness_ms": 4.0,
+        "bodyKnock": 0.1,
+        "bodyPitch_Hz": 2300.0,
+        "bodyRing": 50.0,
+        "windowStretch": 0.0,
+        "turbulentNoise": 0.0,
+        "jetRollUp": 1.0,
+        "eddyNoise": 1.2,
+        "eddyPush": 0.12,
+        "eddyStart": 2.5
+    }
+}
