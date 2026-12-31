@@ -208,6 +208,7 @@ void WhistleModel::setVoicing (const Voicing& v)
     vortexLoss = v.vortexLoss;
     attackChiff = v.attackChiff;
     fingerGapDamping = v.fingerGapDamping;
+    fingerMotionDamping = v.fingerMotionDamping;
     jetGain = v.jetGain;
     slowJetGrowth = v.slowJetGrowth;
     jetStages = limit (1, 2, v.jetStages);
@@ -251,6 +252,7 @@ Voicing WhistleModel::getVoicing() const
     v.vortexLoss = vortexLoss.load();
     v.attackChiff = attackChiff.load();
     v.fingerGapDamping = fingerGapDamping.load();
+    v.fingerMotionDamping = fingerMotionDamping.load();
     v.jetGain = jetGain.load();
     v.slowJetGrowth = slowJetGrowth.load();
     v.jetStages = jetStages.load();
@@ -908,6 +910,7 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
     //    air volume flattens the notes below it (a compliance). With G = (S1 + S2) / (rho c) the bore's
     //    admittance at the junction and Y the hole's, p = sum G / (G + Y): third order in s, bilinear transform
     //    per sample (openness changes). The open branch's own flow is what radiates.
+    const double motionLoss = limit (0.0f, 2.0f, fingerMotionDamping.load (std::memory_order_relaxed));
     const double bilinearK = 2.0 * rate;
     auto bilinear = [bilinearK] (double c0, double c1, double c2, double c3, double* out)  // c0 + c1 s + c2 s^2 + c3 s^3
     {
@@ -940,7 +943,7 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
             const double apertureChange = filter.open < 0.0 ? 0.0 : std::abs (open - filter.open);
             const double speedFraction = std::min (1.0, apertureChange * rate * 0.015);
             double motion = filter.open < 0.0 ? 0.0 : filter.motion;
-            motion += (speedFraction - motion) * (1000.0 / rate);
+            motion += (motionLoss * speedFraction - motion) * (1000.0 / rate);
             if (motion < 1.0e-5 && speedFraction == 0.0)
                 motion = 0.0;
             if (! exactlyEqual (motion, filter.motion) || ! exactlyEqual (open, filter.open) || ! exactlyEqual (gapDamping, filter.gapDamping))
@@ -966,8 +969,7 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
 
                 // Scale by the hole impedance and taper away as the finger clears the rim.
                 // This is the scaled resistance (open * R). A sealed hole has zero flow.
-                constexpr double motionLoss = 1.0;
-                orv += motionLoss * r * motion * (1.0 - open) * (1.0 - open);
+                orv += r * motion * (1.0 - open) * (1.0 - open);
 
                 // Open branch Y_o = open (r + s mr) / (mi mr s^2 + ((mi + mr) r + orv mr) s + orv r), covered part s C.
                 // p / sum = G Do / D, open-branch flow / sum = G open (r + s mr) / D, with Do the open branch's

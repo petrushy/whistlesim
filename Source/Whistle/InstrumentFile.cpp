@@ -177,6 +177,7 @@ json::Value toValue (const Instrument& instrument)
     set (voicing, "vortexLoss", v.vortexLoss);
     set (voicing, "attackChiff", v.attackChiff);
     set (voicing, "fingerGapDamping", v.fingerGapDamping);
+    set (voicing, "fingerMotionDamping", v.fingerMotionDamping);
     set (voicing, "jetGain", v.jetGain);
     set (voicing, "slowJetGrowth", v.slowJetGrowth);
     voicing.set ("jetStages", v.jetStages);
@@ -346,6 +347,7 @@ std::optional<Instrument> fromValue (const json::Value& root, std::string& error
     read (voicing, "vortexLoss", instrument.voicing.vortexLoss);
     read (voicing, "attackChiff", instrument.voicing.attackChiff);
     read (voicing, "fingerGapDamping", instrument.voicing.fingerGapDamping);
+    read (voicing, "fingerMotionDamping", instrument.voicing.fingerMotionDamping);
     // Files from before these existed keep the jet they were made with (the Voicing defaults).
     read (voicing, "jetGain", instrument.voicing.jetGain);
     read (voicing, "slowJetGrowth", instrument.voicing.slowJetGrowth);
