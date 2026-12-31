@@ -50,6 +50,13 @@ int main()
         in.voicing.jetLowReynolds = 1050.0f;
         in.voicing.jetFlatAbove = 0.9f;
         in.voicing.jetFlatTop = 2.75f;
+        in.voicing.jetFlatBelow = 0.6f;
+        in.voicing.jetRollUp = 1.25f;
+        in.voicing.windowStretch = -0.08f;
+        in.voicing.turbulentNoise = 1.5f;
+        in.voicing.eddyPush = 0.35f;
+        in.voicing.eddyNoise = 1.75f;
+        in.voicing.eddyStart = 3.5f;
 
         std::string error;
         const auto out = fromJson (toJson (in), error);
@@ -91,6 +98,10 @@ int main()
                && near (out->voicing.vortexLoss, 0.45f) && near (out->voicing.attackChiff, 2.5f)
                && near (out->voicing.fingerGapDamping, 0.8f));
         CHECK (near (out->voicing.jetBend, 7.5f) && near (out->voicing.breathCurve, 1.45f));
+        CHECK (near (out->voicing.jetFlatBelow, 0.6f) && near (out->voicing.jetRollUp, 1.25f) && near (out->voicing.windowStretch, -0.08f)
+               && near (out->voicing.turbulentNoise, 1.5f)
+               && near (out->voicing.eddyPush, 0.35f) && near (out->voicing.eddyNoise, 1.75f)
+               && near (out->voicing.eddyStart, 3.5f));
         CHECK (near (out->voicing.jetLowReynolds, 1050.0f) && near (out->voicing.jetFlatAbove, 0.9f) && near (out->voicing.jetFlatTop, 2.75f));
     }
 
@@ -122,6 +133,10 @@ int main()
             CHECK (near (partial->geometry.holes[3].position, presets().front().holes[3].position));
             CHECK (near (partial->voicing.jetBend, 0.0f));  // Files from before the jet bend play as they did
             CHECK (near (partial->voicing.jetFlatAbove, 0.0f) && near (partial->voicing.jetLowReynolds, 0.0f));  // ... and the flattened jet
+            CHECK (near (partial->voicing.windowStretch, 0.0f) && near (partial->voicing.turbulentNoise, 0.0f)
+                   && near (partial->voicing.eddyPush, 0.0f) && near (partial->voicing.eddyNoise, 0.0f)
+                   && near (partial->voicing.eddyStart, 0.0f));
+            CHECK (near (partial->voicing.jetRollUp, 0.0f));  // ... and the jet that grows without limit
         }
     }
 

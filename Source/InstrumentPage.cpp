@@ -351,7 +351,7 @@ InstrumentPage::InstrumentPage (AudioEngine& a) : audio (a)
     addRow ("Jet wave speed (x jet speed)", 0.3, 0.9, 0.01, "", [&model] { return (double) model.jetConvection.load(); },
             [&model] (double v) { model.jetConvection = (float) v; }, false)
         .setTooltip ("How fast a disturbance travels along the jet, as a share of the jet's speed. It sets the delay across the window, which decides which register sounds at a given breath. Lower: a longer delay, so changing register takes more breath.");
-    addRow ("Jet gain", 0.5, 2.5, 0.01, "", [&model] { return (double) model.jetGain.load(); },
+    addRow ("Jet gain", 0.5, 4.0, 0.01, "", [&model] { return (double) model.jetGain.load(); },
             [&model] (double v) { model.jetGain = (float) v; }, false)
         .setTooltip ("How much the jet amplifies the sound's push on its way across the window (1 = the textbook growth). Higher: "
                      "the jet swings further across the edge, so the tone gets fuller and squarer, and notes speak more softly.");
@@ -360,6 +360,29 @@ InstrumentPage::InstrumentPage (AudioEngine& a) : audio (a)
         .setTooltip ("A slowly blown jet amplifies more (more wavelengths fit across the window), a fast one less: soft notes come "
                      "out rich, like a real whistle's bottom D, and the hard-blown second octave purer. 0 = the same at any "
                      "speed; 0.67 = thin-jet theory.");
+    addRow ("Jet flat below its band", 0.0, 1.0, 0.01, "", [&model] { return (double) model.jetFlatBelow.load(); },
+            [&model] (double v) { model.jetFlatBelow = (float) v; }, false)
+        .setTooltip ("How much the jet still amplifies notes below the frequency it prefers (1 = as much as at it, as jet theory "
+                     "has it; 0 = falling off below it, as before). Blowing harder moves that frequency up, so without this a "
+                     "note gets less of the jet's push and darkens; with it the tone brightens with breath, as real whistles do. "
+                     "Experimental: at high values a vented note (high D with the top hole open) can fall onto a lower note. "
+                     "Usually with slow-jet growth at 0, which it replaces.");
+    addRow ("Jet roll-up", 0.0, 3.0, 0.01, "", [&model] { return (double) model.jetRollUp.load(); },
+            [&model] (double v) { model.jetRollUp = (float) v; }, false)
+        .setTooltip ("How far the jet's wave can swing at the edge (in jet half-widths) before it rolls up into vortices and "
+                     "stops growing. Lower: a loud register holds on longer before the other takes over, the tone stays "
+                     "purer and brightens as you blow harder; it is also quieter. Use with about twice the jet gain. "
+                     "Experimental. 0 = the jet grows without limit, as before.");
+    addRow ("Window length with breath (test)", -20.0, 20.0, 0.5, "% / x2", [&model] { return 100.0 * model.windowStretch.load(); },
+            [&model] (double v) { model.windowStretch = (float) (0.01 * v); }, false)
+        .setTooltip ("A test: the window's length, as the jet sees it, changes by this much each time the breath pressure doubles. "
+                     "Above 0 the jet's way to the edge gets longer as you blow harder, below 0 shorter. It is the length you set "
+                     "at the lowest note's breath. The tube's tuning doesn't move, but the played pitch can. 0 = fixed, as cut.");
+    addRow ("Soft-jet threshold (Reynolds)", 0.0, 3000.0, 10.0, "", [&model] { return (double) model.jetLowReynolds.load(); },
+            [&model] (double v) { model.jetLowReynolds = (float) v; }, false)
+        .setTooltip ("A slow jet amplifies less than a fast one (its Reynolds number U h / nu is low). At this Reynolds number "
+                     "the jet keeps half its amplification, less below. Higher: soft notes start later and purer, and the "
+                     "upper registers can't squeak at a whisper. With roll-up and a high jet gain, about 1500. 0 = off.");
     // Up to 4: the Golden style uses 3.
     addRow ("Jet spreading", 0.0, 4.0, 0.01, "", [&model] { return (double) model.jetSpreading.load(); },
             [&model] (double v) { model.jetSpreading = (float) v; }, false)
@@ -380,6 +403,24 @@ InstrumentPage::InstrumentPage (AudioEngine& a) : audio (a)
             [&model] (double v) { model.breathNoise = (float) v; }, false)
         .setTooltip ("Turbulence where the jet hits the edge. It grows with jet speed and gets brighter as you blow harder, and it "
                      "goes into the bore, so the bore's resonances colour it (an airy note below the playing threshold).");
+    addRow ("Breath noise when blown hard", 0.0, 6.0, 0.05, "", [&model] { return (double) model.turbulentNoise.load(); },
+            [&model] (double v) { model.turbulentNoise = (float) v; }, false)
+        .setTooltip ("A fast jet turns turbulent and gets noisier: how much louder its noise at the edge becomes (1 = twice as loud "
+                     "once fully turbulent). Soft notes keep the noise set above. Experimental. 0 = off.");
+    addRow ("Eddies: push on the jet", 0.0, 2.0, 0.01, "", [&model] { return (double) model.eddyPush.load(); },
+            [&model] (double v) { model.eddyPush = (float) v; }, false)
+        .setTooltip ("Breath noise from eddies that form in the jet and travel with it: how far each shoves the jet aside at the edge "
+                     "(1 = estimated from its size and swirl). It makes noise and roughens the note. Experimental: turn Breath noise "
+                     "down to 0 to hear the eddies alone. 0 = off.");
+    addRow ("Eddies: pressure on the edge", 0.0, 4.0, 0.01, "", [&model] { return (double) model.eddyNoise.load(); },
+            [&model] (double v) { model.eddyNoise = (float) v; }, false)
+        .setTooltip ("How hard the same eddies press on the edge as they pass it (1 = estimated from their size and swirl). It is heard "
+                     "as breath noise, with less effect on the note itself. Experimental. 0 = off.");
+    addRow ("Eddies: burst at the attack", 0.0, 10.0, 0.1, "", [&model] { return (double) model.eddyStart.load(); },
+            [&model] (double v) { model.eddyStart = (float) v; }, false)
+        .setTooltip ("A jet that has just started rolls up into strong eddies at its front. Higher: more of a hiss at a tongued "
+                     "attack, and the note starts sooner, because the burst sets the air in the tube going. Needs one of the two "
+                     "eddy sliders above. Experimental. 0 = off.");
     addRow ("Breath noise heard directly", 0.0, 1.0, 0.01, "", [&model] { return (double) model.directNoise.load(); },
             [&model] (double v) { model.directNoise = (float) v; }, false)
         .setTooltip ("How much of the edge noise escapes straight out of the window, rather than only through the bore.");

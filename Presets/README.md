@@ -64,6 +64,13 @@ Where each comes from, and how its voicing was found:
   band gives the upper registers their gain, less of it at low Reynolds numbers keeps the low notes from starting at
   a sigh. Breaks up at 0.99 × the real pressure, the third register at 1.01 ×, falling back at 1.26 × (was 1.44 ×).
 
+- **Golden (eddies)**: a Golden-style whistle (a 12.5 mm bore, head and holes tuned to equal temperament at a player's own breath), voiced with the experimental
+  jet: it rolls up (stops growing) before it reaches the edge, with twice the usual jet gain, and its breath noise comes
+  from eddies followed one by one, with a burst at the attack, instead of filtered noise. The edge moves off the jet's
+  centre as the breath rises, so it brightens when blown harder. Chosen by playing it
+  (2026-12-31). Known faults: at an attack the low note and its octave don't grow together as on the real whistle, and a
+  vented high D stuck on the wrong note for ~0.5 s in a test at a jet gain of 1.4 (not measured at this gain of 2).
+
 ## Low D whistles
 
 - **Low D whistle**: a 22 mm cylindrical bore (a Golden low D measures ~21.8), a 1.0 mm windway and a 13 mm wide

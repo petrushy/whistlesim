@@ -91,6 +91,11 @@ public:
     std::atomic<float> jetCutoff { 0.3f };  // See Voicing
     std::atomic<float> jetLowReynolds { 0.0f };  // See Voicing
     std::atomic<float> jetFlatAbove { 0.0f };  // See Voicing
+    std::atomic<float> jetFlatBelow { 0.0f };  // See Voicing
+    std::atomic<float> jetRollUp { 0.0f };  // See Voicing
+    std::atomic<float> windowStretch { 0.0f };  // See Voicing
+    std::atomic<float> turbulentNoise { 0.0f };  // See Voicing
+    std::atomic<float> eddyPush { 0.0f }, eddyNoise { 0.0f }, eddyStart { 0.0f };  // See Voicing
     std::atomic<float> jetFlatTop { 0.0f };  // See Voicing
     std::atomic<float> jetBend { 0.0f };  // See Voicing
     std::atomic<float> fingerTap { 0.0f }, fingerSoftness { 4.0f }, bodyKnock { 0.0f }, bodyPitch { 1000.0f }, bodyRing { 15.0f };  // See Voicing
@@ -276,12 +281,31 @@ private:
     float jetSlowBoost = 0.0f;      // Extra growth of a slow jet, for its long waves (see Voicing::slowJetGrowth)
     float jetHighB0 = 0.0f, jetHighB1 = 0.0f;  // The high-pass of Voicing::jetFlatAbove; shares the band-pass's poles
     std::array<float, 4> jetHighState {};
+    float jetLowB0 = 0.0f, jetLowB1 = 0.0f;  // The low-pass of Voicing::jetFlatBelow; shares the band-pass's poles
+    std::array<float, 4> jetLowState {};
+    static constexpr int kJetRollUpSteps = 4;  // Voicing::jetRollUp: the growth across the window in this many steps
+    float jetRollUpDcA = 0.0f, jetRollUpDc = 0.0f;  // Its input without the window flow's steady part
     float jetHighLowA = 1.0f, jetHighLow1 = 0.0f, jetHighLow2 = 0.0f;
     float jetReynoldsShare = 1.0f;  // What a slow jet keeps of its amplification (see Voicing::jetLowReynolds)
     float jetBoostA = 0.0f, jetBoostLow = 0.0f;  // Lowpass that picks out those long waves
     float noiseLow0 = 0.0f, noiseLow = 0.0f, noiseHigh = 0.0f, noiseLowA = 0.0f, noiseHighA = 0.0f, noiseNorm = 1.0f;
     int noiseFilterCountdown = 0;
     std::minstd_rand rng { 12345 };
+
+    // The eddies on their way across the window (Voicing::eddyPush, eddyNoise)
+    struct Eddy
+    {
+        float position = 0.0f;  // m from the windway's exit
+        float size = 0.0f;      // m, its core's radius
+        float swirl = 0.0f;     // Its velocity across the jet as a share of the jet's speed, averaged over the window's
+                                // width; the sign says which way it turns
+        float side = 1.0f;      // Which side of the jet it rides on: 1 or -1
+    };
+    void followEddies (const Config&, float speed, float turbulence, float halfWidth, float path, float& shove, float& press);
+    std::array<Eddy, 128> eddies {};
+    int eddyCount = 0;
+    float nextEddy = 1.0f;  // Until the next one forms, in mean intervals
+    float jetFromEdge = 0.0f;  // m, the jet's centre line from the edge, one sample ago
     std::normal_distribution<float> gauss { 0.0f, 1.0f };
 
     // Radiation and output

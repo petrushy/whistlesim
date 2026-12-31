@@ -184,6 +184,13 @@ json::Value toValue (const Instrument& instrument)
     set (voicing, "breathCurve", v.breathCurve);
     set (voicing, "jetLowReynolds", v.jetLowReynolds);
     set (voicing, "jetFlatAbove", v.jetFlatAbove);
+    set (voicing, "jetFlatBelow", v.jetFlatBelow);
+    set (voicing, "jetRollUp", v.jetRollUp);
+    set (voicing, "windowStretch", v.windowStretch);
+    set (voicing, "turbulentNoise", v.turbulentNoise);
+    set (voicing, "eddyPush", v.eddyPush);
+    set (voicing, "eddyNoise", v.eddyNoise);
+    set (voicing, "eddyStart", v.eddyStart);
     set (voicing, "jetFlatTop", v.jetFlatTop);
     set (voicing, "jetSpreading", v.jetSpreading);
     voicing.set ("jetModel", v.jetModel);
@@ -346,6 +353,13 @@ std::optional<Instrument> fromValue (const json::Value& root, std::string& error
     read (voicing, "breathCurve", instrument.voicing.breathCurve);
     read (voicing, "jetLowReynolds", instrument.voicing.jetLowReynolds);
     read (voicing, "jetFlatAbove", instrument.voicing.jetFlatAbove);
+    read (voicing, "jetFlatBelow", instrument.voicing.jetFlatBelow);
+    read (voicing, "jetRollUp", instrument.voicing.jetRollUp);
+    read (voicing, "windowStretch", instrument.voicing.windowStretch);
+    read (voicing, "turbulentNoise", instrument.voicing.turbulentNoise);
+    read (voicing, "eddyPush", instrument.voicing.eddyPush);
+    read (voicing, "eddyNoise", instrument.voicing.eddyNoise);
+    read (voicing, "eddyStart", instrument.voicing.eddyStart);
     read (voicing, "jetFlatTop", instrument.voicing.jetFlatTop);
     read (voicing, "jetSpreading", instrument.voicing.jetSpreading);
     read (voicing, "jetBend_Pa", instrument.voicing.jetBend);

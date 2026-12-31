@@ -1,0 +1,170 @@
+{
+  "format": "warbl-whistle",
+  "version": 1,
+  "name": "D whistle, Golden (eddies)",
+  "bore": {
+    "length_mm": 266.88176,
+    "diameterTop_mm": 12.5,
+    "diameterFoot_mm": 12.5,
+    "wallThickness_mm": 1.8,
+    "wallLoss": 1.0,
+    "headLength_mm": 12.2,
+    "headDiameter_mm": 11.519789,
+    "headStraightLength_mm": 8.2,
+    "slide_mm": 0.0
+  },
+  "holes": [
+    {
+      "name": "L2",
+      "position_mm": 118.461172,
+      "diameter_mm": 5.591337
+    },
+    {
+      "name": "L3",
+      "position_mm": 139.157928,
+      "diameter_mm": 6.5
+    },
+    {
+      "name": "R1",
+      "position_mm": 157.760674,
+      "diameter_mm": 5.9
+    },
+    {
+      "name": "R2",
+      "position_mm": 183.438227,
+      "diameter_mm": 5.5
+    },
+    {
+      "name": "R3",
+      "position_mm": 198.866602,
+      "diameter_mm": 8.0
+    },
+    {
+      "name": "R4",
+      "position_mm": 225.734388,
+      "diameter_mm": 7.6
+    }
+  ],
+  "bellClosesFoot": false,
+  "fingeringChart": "whistle",
+  "referenceA_Hz": 440.0,
+  "chartTranspose": 0,
+  "tuning": {
+    "temperament": "equal",
+    "towardEqual": 0.0,
+    "majorKeys": [
+      0.8,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.7,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "minorKeys": [
+      0.0,
+      0.0,
+      0.7,
+      0.0,
+      0.5,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.75,
+      0.0,
+      0.0
+    ],
+    "fingerings": {
+    },
+    "topHoleFor": "C natural",
+    "lowestNote": "D5",
+    "tuneHoleSizes": true,
+    "shapeHead": true,
+    "breathPosition": [
+      0.5,
+      0.72
+    ],
+    "useLearnedBreath": true,
+    "customCents": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "learnedBreath_Pa": {
+      "A xxoooo": 1308.33256,
+      "B xooooo": 1489.08679,
+      "C# oooooo": 1694.813334,
+      "D xxxxxx": 831.786056,
+      "E xxxxxo": 946.702441,
+      "F# xxxxoo": 1077.495235,
+      "G xxxooo": 1149.519357,
+      "high A xxoooo": 2843.998196,
+      "high B xooooo": 3236.914125,
+      "high D oxxxxx": 1808.101484,
+      "high E xxxxxo": 2057.901879,
+      "high F# xxxxoo": 2342.213743,
+      "high G xxxooo": 2498.776745
+    },
+    "weights": {
+    }
+  },
+  "fipple": {
+    "windwayHeight_mm": 0.97,
+    "windwayLength_mm": 24.0,
+    "windowLength_mm": 5.8,
+    "windowWidth_mm": 7.7,
+    "edgeOffset_mm": 0.2
+  },
+  "voicing": {
+    "jetStrouhal": 0.019,
+    "jetConvection": 0.6,
+    "breathNoise": 0.0,
+    "outputGain_dB": -3.0,
+    "directNoise": 0.0,
+    "windwayMass": 1.0,
+    "windwayFriction": 1.0,
+    "vortexLoss": 0.24,
+    "attackChiff": 0.3,
+    "fingerGapDamping": 0.0,
+    "jetGain": 2.0,
+    "slowJetGrowth": 0.0,
+    "jetStages": 1,
+    "breathScale": 1.0,
+    "breathCurve": 1.0,
+    "jetLowReynolds": 1500.0,
+    "jetFlatAbove": 0.0,
+    "jetFlatBelow": 0.0,
+    "jetRollUp": 1.0,
+    "windowStretch": 0.0,
+    "turbulentNoise": 0.0,
+    "eddyPush": 0.12,
+    "eddyNoise": 1.2,
+    "eddyStart": 2.5,
+    "jetFlatTop": 0.0,
+    "jetSpreading": 0.1,
+    "jetModel": 0,
+    "jetThinning": 0.0,
+    "jetCutoff": 0.3,
+    "jetBend_Pa": -4.0,
+    "fingerTap": 0.2,
+    "fingerSoftness_ms": 4.0,
+    "bodyKnock": 0.1,
+    "bodyPitch_Hz": 2300.0,
+    "bodyRing": 50.0
+  }
+}

@@ -72,7 +72,11 @@ void Player::playScale()
                                  && same (voicing.fingerGapDamping, scaleVoicing.fingerGapDamping)
                                  && same (voicing.jetGain, scaleVoicing.jetGain) && same (voicing.slowJetGrowth, scaleVoicing.slowJetGrowth)
                                  && voicing.jetStages == scaleVoicing.jetStages && same (voicing.jetSpreading, scaleVoicing.jetSpreading)
-                                 && same (voicing.jetBend, scaleVoicing.jetBend);
+                                 && same (voicing.jetBend, scaleVoicing.jetBend)
+                                 && same (voicing.windowStretch, scaleVoicing.windowStretch)
+                                 && same (voicing.turbulentNoise, scaleVoicing.turbulentNoise)
+                                 && same (voicing.eddyPush, scaleVoicing.eddyPush) && same (voicing.eddyNoise, scaleVoicing.eddyNoise)
+                                 && same (voicing.eddyStart, scaleVoicing.eddyStart);
         if (scaleCacheValid && sameVoicing)
         {
             startScale (scaleCache);

@@ -277,6 +277,44 @@ struct Voicing
     // ~560). The plain band-pass dropped back at ~1.6 x that. The roll-off keeps the second octave's own harmonics
     // (2 x the centre and up) from brightening it. 0 = the plain band-pass.
     float jetFlatAbove = 0.0f;
+    // The jet's band-pass flattened below its centre: plus this x a low-pass at the centre (same poles; 1 = as much
+    // gain below the centre as at it). Jet theory (the deflection at the edge per unit of the window's sound,
+    // receptivity v / (i omega) times the growth over the window; WhistleCheck jet) is flat within ~2 dB from
+    // omega h / U 0.03 to 0.15, where the band-pass rolls off 6 dB per octave. Blowing harder lowers a note's
+    // omega h / U, so with the band-pass the jet amplifies the note less and its swing over the edge, and with it
+    // the upper harmonics, falls; real whistles get brighter (Real-examples/Golden-pressure-5/-6: H5-H8 +4 to +5 dB
+    // per doubling of breath, the band-pass jet -2 to -6). It replaces slowJetGrowth's boost of slow jets. 0 = off.
+    float jetFlatBelow = 0.0f;
+    // The jet's wave stops growing once it is about as wide as the jet (it rolls up into vortices), wherever on its
+    // way across the window that happens; past that it only travels. This is the swing at the edge, in the jet's
+    // half-widths, at which it saturates. The growth (jetAmplification) is spread over kJetRollUpSteps steps across
+    // the window, each saturating softly at this size, ahead of the jet's band-pass: the band-pass filters the
+    // harmonics the saturation makes, so the loop can be strongly saturated (a loud register holds the other one
+    // down) while the swing at the edge stays nearly sinusoidal. Small signals see the jet unchanged. 0 = off.
+    float jetRollUp = 0.0f;
+    // A test, not established physics: the window's length as the jet sees it changes with breath, by this share per
+    // doubling of the pressure (0.1 = 10 % longer, -0.1 = shorter), equal to the cut length at the speed the lowest
+    // note is played at. It scales the jet's way to the edge (its delay, growth, widening and bend) and the length its
+    // drive acts over. The air in the window and its opening keep their size, so the bore's tuning doesn't move.
+    // Not for the theory's jet (jetModel 1), whose response is worked out for the cut length. 0 = off.
+    float windowStretch = 0.0f;
+    // The jet turns turbulent as it gets faster (from a Reynolds number U h / nu of 1000 to 3000, as for its widening
+    // and the attack chiff), and a turbulent jet is noisier at the edge: the edge noise is 1 + this much louder once the
+    // jet is fully turbulent, on top of its rho U^2. 0 = the same share of rho U^2 at any speed.
+    float turbulentNoise = 0.0f;
+    // Breath noise from eddies in the jet, followed one by one, instead of filtered noise (breathNoise). They form at
+    // random times on both sides of the jet, from about as large as the jet's half-width at the edge down to the small
+    // ones those break up into (slower by the cube root of their size, Kolmogorov), travel with the jet's
+    // waves, and meet the edge one after another. Their number follows from the window's width and the jet's speed, the
+    // noise's pitch from their size and speed, its growth with breath from rho U^2 and the jet turning turbulent.
+    // Each does two things there, 1 = the estimate from its size and swirl:
+    //  - eddyPush: shoves the jet aside, so more or less of it goes into the pipe (noise, and unevenness in the note);
+    //  - eddyNoise: presses on the edge as it passes, harder the closer it passes.
+    // 0 = off. For the noise of the eddies alone, breathNoise goes to 0.
+    float eddyPush = 0.0f, eddyNoise = 0.0f;
+    // A jet that has just started rolls up at its front, whatever its Reynolds number: how much stronger the eddies are
+    // then (in a fully turbulent jet's strength), until the jet has run ~20 ms or the note has taken hold of it. 0 = off.
+    float eddyStart = 0.0f;
     float jetFlatTop = 0.0f;
     // A steady sideways push on the jet as it crosses the window, as the pressure difference across it that would
     // give it (Pa; positive bends the jet out of the pipe, which is the same as moving the edge further in). A thin
