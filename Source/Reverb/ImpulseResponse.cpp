@@ -225,7 +225,7 @@ Buffer generate (const RoomSpec& room, double sampleRate, uint32_t seed, double 
                     bouncesOnWalls (k, bounces[4], bounces[5]);
                     double weightedBounces = 0.0;
                     for (int w = 0; w < 6; ++w)
-                        weightedBounces += bounces[w] * room.wallAbsorption[(size_t) w] * weightScale;
+                        weightedBounces += (float) bounces[w] * room.wallAbsorption[(size_t) w] * weightScale;
                     const int order = std::abs (i) + std::abs (j) + std::abs (k);
 
                     const double common = distance / path * specularAmplitude (t);

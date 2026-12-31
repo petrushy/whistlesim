@@ -41,7 +41,7 @@ void HoleView::paint (juce::Graphics& g)
         const float level = info ? info->holeCoverage (hole, raw) : raw / 1023.0f;
         const bool covered = (frame.holeCovered >> hole) & 1;
 
-        auto bar = juce::Rectangle<float> ((float) bars.getX() + column * columnWidth + 6.0f, (float) bars.getY(),
+        auto bar = juce::Rectangle<float> ((float) bars.getX() + (float) column * columnWidth + 6.0f, (float) bars.getY(),
                                            columnWidth - 12.0f, (float) bars.getHeight());
         g.setColour (grid);
         g.fillRect (bar);
@@ -57,7 +57,7 @@ void HoleView::paint (juce::Graphics& g)
             g.drawHorizontalLine ((int) coveredY, bar.getX() - 3.0f, bar.getRight() + 3.0f);
         }
 
-        auto label = labels.withX ((int) (bars.getX() + column * columnWidth)).withWidth ((int) columnWidth);
+        auto label = labels.withX ((int) ((float) bars.getX() + (float) column * columnWidth)).withWidth ((int) columnWidth);
         g.setColour (text);
         g.drawText (warbl::holeName (hole), label.removeFromTop (16), juce::Justification::centred);
         g.setColour (text.withAlpha (0.7f));

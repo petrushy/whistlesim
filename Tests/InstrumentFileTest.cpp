@@ -39,8 +39,8 @@ int main()
         in.geometry.tuning.topHoleForHighD = true;
         in.geometry.tuning.breathPosition = { { 0.4, 0.3 } };
         in.geometry.tuning.useLearnedBreath = true;
-        in.geometry.tuning.learnedBreath["high A xxoooo"] = 1234.5;
-        in.geometry.tuning.weights["B xooooo"] = 0.25;
+        in.geometry.tuning.learnedBreath = { { "high A xxoooo", 1234.5 } };  // Some presets carry their own
+        in.geometry.tuning.weights = { { "B xooooo", 0.25 } };
         in.geometry.tuning.lowestNote = 66;  // F#4
         in.geometry.tuning.tuneHoleSizes = false;
         in.geometry.tuning.shapeHead = false;

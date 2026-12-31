@@ -1,0 +1,158 @@
+{
+  "format": "warbl-whistle",
+  "version": 1,
+  "name": "Wooden low A",
+  "bore": {
+    "length_mm": 349.08,
+    "diameterTop_mm": 16.686,
+    "diameterFoot_mm": 16.686,
+    "wallThickness_mm": 5.339,
+    "wallLoss": 1.3,
+    "headLength_mm": 40.0,
+    "headDiameter_mm": 14.6,
+    "headStraightLength_mm": 0.0,
+    "slide_mm": 0.0
+  },
+  "holes": [
+    {
+      "name": "L1",
+      "position_mm": 160.56,
+      "diameter_mm": 10.15
+    },
+    {
+      "name": "L2",
+      "position_mm": 188.96,
+      "diameter_mm": 11.35
+    },
+    {
+      "name": "L3",
+      "position_mm": 211.24,
+      "diameter_mm": 10.68
+    },
+    {
+      "name": "R1",
+      "position_mm": 239.09,
+      "diameter_mm": 9.34
+    },
+    {
+      "name": "R2",
+      "position_mm": 261.94,
+      "diameter_mm": 12.28
+    },
+    {
+      "name": "R3",
+      "position_mm": 291.59,
+      "diameter_mm": 9.61
+    }
+  ],
+  "bellClosesFoot": false,
+  "fingeringChart": "whistle",
+  "referenceA_Hz": 440.0,
+  "chartTranspose": 0,
+  "tuning": {
+    "temperament": "best for the keys",
+    "towardEqual": 0.0,
+    "majorKeys": [
+      0.7,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.4,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "minorKeys": [
+      0.0,
+      0.0,
+      0.6,
+      0.0,
+      0.45,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.65,
+      0.0,
+      0.0
+    ],
+    "fingerings": {},
+    "topHoleFor": "high D",
+    "breathPosition": [
+      0.6,
+      0.5
+    ],
+    "useLearnedBreath": true,
+    "customCents": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "learnedBreath_Pa": {
+      "A xxoooo": 847.881,
+      "B xooooo": 1074.213,
+      "C nat oxxooo": 1145.566,
+      "C# oooooo": 1140.806,
+      "D xxxxxx": 497.912,
+      "E xxxxxo": 610.732,
+      "F# xxxxoo": 627.329,
+      "G xxxooo": 666.226,
+      "high A xxoooo": 1975.42,
+      "high B xooooo": 2766.469,
+      "high D oxxxxx": 1486.516,
+      "high D xxxxxx": 1222.633,
+      "high E xxxxxo": 1594.841,
+      "high F# xxxxoo": 1659.704,
+      "high G xxxooo": 1677.156
+    },
+    "weights": {},
+    "lowestNote": "A4"
+  },
+  "fipple": {
+    "windwayHeight_mm": 1.161311590909091,
+    "windwayLength_mm": 24.027136363636366,
+    "windowLength_mm": 5.606331818181819,
+    "windowWidth_mm": 10.678727272727274,
+    "edgeOffset_mm": 0.20022613636363637
+  },
+  "voicing": {
+    "jetStrouhal": 0.017,
+    "jetConvection": 0.6,
+    "breathNoise": 0.04,
+    "outputGain_dB": -2.8,
+    "directNoise": 0.0,
+    "windwayMass": 1.0,
+    "windwayFriction": 1.0,
+    "vortexLoss": 0.6,
+    "attackChiff": 0.0,
+    "fingerGapDamping": 0.0,
+    "jetGain": 1.1,
+    "slowJetGrowth": 0.25,
+    "jetStages": 1.0,
+    "breathScale": 1.0,
+    "breathCurve": 1.0,
+    "jetLowReynolds": 0.0,
+    "jetFlatAbove": 0.0,
+    "jetFlatTop": 0.0,
+    "jetSpreading": 3.0,
+    "jetBend_Pa": 0.0,
+    "fingerTap": 0.2,
+    "fingerSoftness_ms": 4.0,
+    "bodyKnock": 0.1,
+    "bodyPitch_Hz": 674.237651746037,
+    "bodyRing": 12.0
+  }
+}

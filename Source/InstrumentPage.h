@@ -37,7 +37,7 @@ private:
 class ScaledValueLook : public juce::LookAndFeel_V4
 {
 public:
-    juce::Font getLabelFont (juce::Label& label) override { return juce::FontOptions (juce::jmax (12.0f, label.getHeight() * 0.62f)); }
+    juce::Font getLabelFont (juce::Label& label) override { return juce::FontOptions (juce::jmax (12.0f, (float) label.getHeight() * 0.62f)); }
 };
 
 class InstrumentPage : public juce::Component, private juce::Timer

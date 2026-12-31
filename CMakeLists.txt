@@ -5,6 +5,8 @@ project(WhistleSim VERSION 0.6.1 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "12.0" CACHE STRING "")
+# Xcode's recommended setting, so an Xcode project generated from this asks for no update.
+set(CMAKE_XCODE_ATTRIBUTE_CLANG_ENABLE_OBJC_WEAK YES)
 
 include(FetchContent)
 FetchContent_Declare(JUCE
