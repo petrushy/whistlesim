@@ -447,6 +447,11 @@ InstrumentPage::InstrumentPage (AudioEngine& a) : audio (a)
                      "through: 1 = that physical resistance (a just-lifted finger changes little at first), 0 = off (the hole "
                      "acts as soon as the finger lifts).");
 
+    addRow ("Finger motion damping", 0.0, 200.0, 1.0, "%", [&model] { return 100.0 * model.fingerMotionDamping.load(); },
+            [&model] (double v) { model.fingerMotionDamping = (float) (v / 100.0); }, false)
+        .setTooltip ("Reduces chirps during quick fingering changes. Lower it for crisper ornaments. "
+                     "0% turns it off, 100% is the default and 200% doubles the damping.");
+
     addHeading ("Finger impact (works without breath)");
     addRow ("Finger tap (air)", 0.0, 2.0, 0.01, "", [&model] { return (double) model.fingerTap.load(); },
             [&model] (double v) { model.fingerTap = (float) v; }, false)

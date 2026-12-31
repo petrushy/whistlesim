@@ -8,6 +8,7 @@
 #include "Whistle/PlayedTuning.h"
 #include "Whistle/PitchDetect.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -83,6 +84,40 @@ struct Rig
 
 int main()
 {
+    // Release and lift all six fingers together. The old bore swept up in pitch
+    // and actually got louder during the first 10 ms of the falling breath.
+    for (const int rate : { 44100, 48000, 96000 })
+    {
+        auto model = std::make_unique<whistle::WhistleModel>();
+        model->prepare (rate);
+        whistle::Controls controls;
+        controls.mouthPressure = 700.0f;
+        model->setControls (controls);
+        const int held = rate * 300 / 1000, window = rate / 100;
+        std::vector<float> audio ((size_t) (held + 2 * window));
+        model->render (audio.data(), held);
+        controls.mouthPressure = 0.0f;
+        controls.openness.fill (1.0f);
+        model->setControls (controls, 0.015);
+        model->render (audio.data() + held, 2 * window);
+
+        auto power = [&] (int start)
+        {
+            double energy = 0.0;
+            for (int i = start; i < start + window; ++i)
+            {
+                const double sample = audio[(size_t) i];
+                energy += sample * sample;
+            }
+            return energy / window;
+        };
+        const double before = power (held - window);
+        check (before > 1.0e-8, "audible before finger lift", before);
+        const double ratio = power (held + window) / std::max (before, 1.0e-12);
+        check (ratio < 0.1, "at least 10 dB down 10-20 ms into finger lift", ratio);
+        check (model->instabilityResets.load() == 0, "stable during release", rate);
+    }
+
     std::printf ("Simulated WARBL through the stream and the player:\n");
     {
         auto rigOnHeap = std::make_unique<Rig>();  // ~1 MB: more than a Windows thread's stack

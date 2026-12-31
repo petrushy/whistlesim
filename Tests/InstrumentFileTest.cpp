@@ -45,6 +45,7 @@ int main()
         in.geometry.tuning.tuneHoleSizes = false;
         in.geometry.tuning.shapeHead = false;
         in.voicing = { 0.031f, 0.55f, 0.4f, -3.5f, 0.7f, 0.3f, 0.6f, 0.45f, 2.5f, 0.8f };
+        in.voicing.fingerMotionDamping = 0.35f;
         in.voicing.jetBend = 7.5f;
         in.voicing.breathCurve = 1.45f;
         in.voicing.jetLowReynolds = 1050.0f;
@@ -97,6 +98,7 @@ int main()
                && near (out->voicing.windwayMass, 0.3f) && near (out->voicing.windwayFriction, 0.6f)
                && near (out->voicing.vortexLoss, 0.45f) && near (out->voicing.attackChiff, 2.5f)
                && near (out->voicing.fingerGapDamping, 0.8f));
+        CHECK (near (out->voicing.fingerMotionDamping, 0.35f));
         CHECK (near (out->voicing.jetBend, 7.5f) && near (out->voicing.breathCurve, 1.45f));
         CHECK (near (out->voicing.jetFlatBelow, 0.6f) && near (out->voicing.jetRollUp, 1.25f) && near (out->voicing.windowStretch, -0.08f)
                && near (out->voicing.turbulentNoise, 1.5f)

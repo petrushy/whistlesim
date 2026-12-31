@@ -81,6 +81,7 @@ public:
     std::atomic<float> vortexLoss { 1.0f };  // See Voicing
     std::atomic<float> attackChiff { 0.0f };  // See Voicing
     std::atomic<float> fingerGapDamping { 0.0f };  // See Voicing
+    std::atomic<float> fingerMotionDamping { 1.0f };  // See Voicing
     std::atomic<float> jetGain { 1.0f };  // See Voicing
     std::atomic<float> slowJetGrowth { 0.0f };  // See Voicing
     std::atomic<float> breathScale { 1.0f };  // See Voicing (applied by the caller to WARBL's breath)
@@ -241,11 +242,11 @@ private:
     std::array<DelayLine, kMaxSegments> right {}, left {};
     std::array<Biquad, kMaxSegments> lossRight {}, lossLeft {};
     std::array<std::array<double, 9>, kMaxSegments + 1> holeState {};  // Hole junction filters: sum, p, open flow; 3 samples each
-    // Each hole junction's filter coefficients, for the openness and finger-gap damping they were made for: remade only
+    // Each hole junction's filter coefficients, for the openness, motion and finger-gap damping they were made for: remade only
     // when those change (a finger moving), not every sample. open < 0: not made yet (or the geometry changed).
     struct HoleFilter
     {
-        double open = -1.0, gapDamping = -1.0;
+        double open = -1.0, gapDamping = -1.0, motion = 0.0;
         double gj = 0.0;  // The bore's admittance at the junction
         double num[4] {}, flowNum[4] {}, den[4] {};
     };
