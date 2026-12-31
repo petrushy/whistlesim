@@ -64,7 +64,7 @@ Where each comes from, and how its voicing was found:
   band gives the upper registers their gain, less of it at low Reynolds numbers keeps the low notes from starting at
   a sigh. Breaks up at 0.99 × the real pressure, the third register at 1.01 ×, falling back at 1.26 × (was 1.44 ×).
 
-- **Golden (eddies)**: a Golden-style whistle (a 12.5 mm bore, holes placed by the tuner), voiced with the experimental
+- **Golden (eddies)**: a Golden-style whistle (a 12.5 mm bore, head and holes tuned to equal temperament at a player's own breath), voiced with the experimental
   jet: it rolls up (stops growing) before it reaches the edge, with twice the usual jet gain, and its breath noise comes
   from eddies followed one by one, with a burst at the attack, instead of filtered noise. The edge moves off the jet's
   centre as the breath rises, so it brightens when blown harder. Chosen by playing it
