@@ -31,7 +31,8 @@ class StreamCore
 {
 public:
     // Histogram of extra transport delay: how much later than the fastest recent frame each frame arrived.
-    static constexpr int kHistogramBins = 100;
+    // 200 ms long, as Bluetooth can hold frames back for many connection intervals; over USB it is below 1-2 ms.
+    static constexpr int kHistogramBins = 2000;
     static constexpr double kHistogramBinMs = 0.1;
 
     virtual ~StreamCore() = default;

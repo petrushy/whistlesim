@@ -125,9 +125,24 @@ void TimingView::paint (juce::Graphics& g)
     g.fillAll (panel);
     auto area = getLocalBounds().reduced (8);
 
-    uint32_t peak = 1;
-    for (auto c : stats.histogram)
-        peak = std::max (peak, c);
+    // The shortest scale that holds 99.9 % of the frames: about 10 ms over USB, longer over Bluetooth. Always the
+    // same number of bars, so on a longer scale each bar adds up more of the histogram's bins.
+    constexpr int numBars = 100;
+    constexpr int scalesMs[] { 10, 20, 50, 100, 200 };
+    static_assert (scalesMs[std::size (scalesMs) - 1] == (int) (StreamReceiver::kHistogramBins * StreamReceiver::kHistogramBinMs + 0.5));
+    int scaleMs = scalesMs[0];
+    for (int s : scalesMs)
+    {
+        scaleMs = s;
+        if (stats.jitterPercentileMs (0.999) <= s)
+            break;
+    }
+    const int binsPerBar = juce::roundToInt (scaleMs / StreamReceiver::kHistogramBinMs) / numBars;
+
+    std::array<uint32_t, numBars> bars {};
+    for (int i = 0; i < numBars * binsPerBar; ++i)
+        bars[(size_t) (i / binsPerBar)] += stats.histogram[(size_t) i];
+    const uint32_t peak = std::max (1u, *std::max_element (bars.begin(), bars.end()));
 
     auto percentile = [&] (double p) -> juce::String
     {
@@ -146,21 +161,26 @@ void TimingView::paint (juce::Graphics& g)
                 area.removeFromTop (18), juce::Justification::centredLeft);
 
     auto axis = area.removeFromBottom (16);
-    const float binWidth = (float) area.getWidth() / StreamReceiver::kHistogramBins;
+    const float binWidth = (float) area.getWidth() / numBars;
     g.setColour (accent);
-    for (size_t i = 0; i < stats.histogram.size(); ++i)
+    for (size_t i = 0; i < bars.size(); ++i)
     {
-        if (stats.histogram[i] == 0)
+        if (bars[i] == 0)
             continue;
         // Log scale so rare late frames stay visible.
-        const float h = std::log1p ((float) stats.histogram[i]) / std::log1p ((float) peak) * (float) area.getHeight();
+        const float h = std::log1p ((float) bars[i]) / std::log1p ((float) peak) * (float) area.getHeight();
         g.fillRect ((float) area.getX() + (float) i * binWidth, (float) area.getBottom() - h, std::max (1.0f, binWidth - 1.0f), h);
     }
 
     g.setColour (text.withAlpha (0.7f));
-    for (int ms = 0; ms <= 10; ms += 2)
-        g.drawText (juce::String (ms) + " ms", (int) (area.getX() + ms / StreamReceiver::kHistogramBinMs * binWidth), axis.getY(), 40, 16,
-                    juce::Justification::centredLeft);
+    constexpr int numTicks = 5, labelWidth = 50;
+    for (int i = 0; i <= numTicks; ++i)
+    {
+        // The last label ends at the edge, so that it isn't cut off.
+        const int x = area.getX() + area.getWidth() * i / numTicks - (i == numTicks ? labelWidth : 0);
+        g.drawText (juce::String (scaleMs * i / numTicks) + " ms", x, axis.getY(), labelWidth, 16,
+                    i == numTicks ? juce::Justification::centredRight : juce::Justification::centredLeft);
+    }
 }
 
 //==============================================================================
