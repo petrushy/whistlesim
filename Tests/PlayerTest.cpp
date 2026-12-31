@@ -264,6 +264,19 @@ int main()
         check (StreamCore::transportSummary (stats, false).empty(), "nothing when no frames arrive", 0.0);
     }
 
+    std::printf ("Slow Bluetooth: arrival jitter past 10 ms is measured, not cut off:\n");
+    {
+        auto stream = std::make_unique<StreamCore>();
+        stream->simulateBluetooth = true;
+        stream->setSimulating (true);
+        for (int tick = 0; tick < 5000; ++tick)  // 10 s, delivered only every 60 ms
+            stream->simulatorTick (std::ceil (tick * 2.0 / 60.0) * 60.0);
+        const auto stats = stream->getStats();
+        const double p50 = stats.jitterPercentileMs (0.5), p999 = stats.jitterPercentileMs (0.999);
+        check (p50 > 20.0 && p50 < 40.0, "half the frames within about half the 60 ms", p50);
+        check (p999 > 50.0 && p999 < 75.0, "the slowest about 60 ms late", p999);
+    }
+
     std::printf (failures == 0 ? "All player tests passed\n" : "%d failures\n", failures);
     return failures == 0 ? 0 : 1;
 }
