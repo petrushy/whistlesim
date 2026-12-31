@@ -81,7 +81,7 @@ public:
     std::atomic<float> vortexLoss { 1.0f };  // See Voicing
     std::atomic<float> attackChiff { 0.0f };  // See Voicing
     std::atomic<float> fingerGapDamping { 0.0f };  // See Voicing
-    std::atomic<float> fingerMotionDamping { 1.0f };  // See Voicing
+    std::atomic<float> fingerMotionDamping { 0.05f };  // See Voicing
     std::atomic<float> jetGain { 1.0f };  // See Voicing
     std::atomic<float> slowJetGrowth { 0.0f };  // See Voicing
     std::atomic<float> breathScale { 1.0f };  // See Voicing (applied by the caller to WARBL's breath)
@@ -241,16 +241,13 @@ private:
     // Bore state
     std::array<DelayLine, kMaxSegments> right {}, left {};
     std::array<Biquad, kMaxSegments> lossRight {}, lossLeft {};
-    std::array<std::array<double, 9>, kMaxSegments + 1> holeState {};  // Hole junction filters: sum, p, open flow; 3 samples each
-    // Each hole junction's filter coefficients, for the openness, motion and finger-gap damping they were made for: remade only
-    // when those change (a finger moving), not every sample. open < 0: not made yet (or the geometry changed).
-    struct HoleFilter
+    struct HoleState
     {
-        double open = -1.0, gapDamping = -1.0, motion = 0.0;
-        double gj = 0.0;  // The bore's admittance at the junction
-        double num[4] {}, flowNum[4] {}, den[4] {};
+        double chimney = 0.0;  // Compliance flow history
+        double inner = 0.0, outer = 0.0;  // Inertance pressure histories
+        double open = -1.0, motion = 0.0;
     };
-    std::array<HoleFilter, kMaxSegments + 1> holeFilters {};
+    std::array<HoleState, kMaxSegments + 1> holeState {};
     float topPressure = 0.0f, lastSource = 0.0f;  // At the top of the bore, previous sample.
     float windowRadPressure = 0.0f;  // Pressure across the window's radiating outer part, previous sample
 

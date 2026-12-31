@@ -152,8 +152,6 @@ void WhistleModel::prepare (double hostSampleRate)
 
     buildConfig (geometry, config);
     hasPending = false;
-    for (auto& filter : holeFilters)
-        filter.open = -1.0;
     resetState();
     current = target = {};
     rampRemaining = 0;
@@ -165,8 +163,7 @@ void WhistleModel::resetState()
     for (auto& d : left) d = {};
     for (auto& f : lossRight) f = {};
     for (auto& f : lossLeft) f = {};
-    for (auto& st : holeState)
-        st.fill (0.0f);
+    holeState = {};
     jetLine.fill (0.0f);
     noiseLow0 = noiseLow = noiseHigh = 0.0f;
     eddyCount = 0;
@@ -912,14 +909,6 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
     //    per sample (openness changes). The open branch's own flow is what radiates.
     const double motionLoss = limit (0.0f, 2.0f, fingerMotionDamping.load (std::memory_order_relaxed));
     const double bilinearK = 2.0 * rate;
-    auto bilinear = [bilinearK] (double c0, double c1, double c2, double c3, double* out)  // c0 + c1 s + c2 s^2 + c3 s^3
-    {
-        const double k = bilinearK, a0 = c0, a1 = c1 * k, a2 = c2 * k * k, a3 = c3 * k * k * k;
-        out[0] = a0 + a1 + a2 + a3;
-        out[1] = 3.0 * a0 + a1 - a2 - 3.0 * a3;
-        out[2] = 3.0 * a0 - a1 - a2 + 3.0 * a3;
-        out[3] = a0 - a1 + a2 - a3;
-    };
     std::array<float, kMaxSegments + 1> junctionPressure {};
     junctionPressure[0] = topPressure;
     for (int jn = 1; jn < n; ++jn)
@@ -934,68 +923,59 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
         {
             const double open = limit (0.0, 1.0, (double) current.openness[(size_t) hole]);
             const double gapDamping = fingerGapDamping.load (std::memory_order_relaxed);
-            auto& filter = holeFilters[(size_t) jn];
-            // A rapidly changing gap sheds energy while the bore retunes. Approximate this
-            // unresolved loss with a series resistance in the hole, separate from steady
-            // viscous drag. Use actual aperture travel per second (including control ramps).
-            // A full stroke in 15 ms saturates the estimate. Smooth over ~1 ms so sensor
-            // frame boundaries don't step the resistance. Both times are empirical.
-            const double apertureChange = filter.open < 0.0 ? 0.0 : std::abs (open - filter.open);
-            const double speedFraction = std::min (1.0, apertureChange * rate * 0.015);
-            double motion = filter.open < 0.0 ? 0.0 : filter.motion;
-            motion += (motionLoss * speedFraction - motion) * (1000.0 / rate);
-            if (motion < 1.0e-5 && speedFraction == 0.0)
-                motion = 0.0;
-            if (! exactlyEqual (motion, filter.motion) || ! exactlyEqual (open, filter.open) || ! exactlyEqual (gapDamping, filter.gapDamping))
+            const auto idx = (size_t) hole;
+            auto& st = holeState[(size_t) jn];
+            const double gj = (s1 + s2) / (rho * c);
+            const double r = cfg.holeRadiationResistance[idx];
+            const double ri = cfg.holeInnerMass[idx] * bilinearK;
+            const double rr = cfg.holeOuterMass[idx] * bilinearK;
+            const double cap = cfg.holeCompliance[idx] * bilinearK;
+            const double covered = std::max (0.02, 1.0 - open);
+
+            // The ring under the fingertip has area 2 pi b d. Estimate the pressure
+            // lost to separation as rho/2 times the squared excess speed in that
+            // constriction. The equivalent height follows the same added mass as
+            // fingerOpenness. Curved sensor mappings only give an equivalent gap.
+            double viscous = 0.0, excess = 0.0;
+            if (open > 0.0 && open < 1.0)
             {
-                filter.motion = motion;
-                const double mi = cfg.holeInnerMass[(size_t) hole], mr = cfg.holeOuterMass[(size_t) hole];
-                const double r = cfg.holeRadiationResistance[(size_t) hole];
-                // A fully open hole keeps a trace of compliance: avoids a pole-zero pair exactly at the Nyquist frequency.
-                const double compliance = cfg.holeCompliance[(size_t) hole] * std::max (1.0 - open, 0.02);
-                const double gjNow = (s1 + s2) / (rho * c);
-
-                // A partly open hole lets air out through the thin gap under the finger: a viscous resistance rv in
-                // series with the open part, huge when the gap is a fraction of a millimetre (it damps the resonance of
-                // the hole's air mass with the trapped chimney air, which otherwise "plops" as a finger lifts),
-                // negligible once the hole is more than about a quarter open. Scaled by the openness like the rest of
-                // the open branch (orv).
-                double orv = 0.0;
-                if (open > 0.0 && open < 1.0 && gapDamping > 0.0)
-                {
-                    const double gap = cfg.holeGapHeight[(size_t) hole] / (1.0 / open - 1.0);
-                    orv = std::min (1.0e15, gapDamping * open * cfg.holeGapViscous[(size_t) hole] / (gap * gap * gap));
-                }
-
-                // Scale by the hole impedance and taper away as the finger clears the rim.
-                // This is the scaled resistance (open * R). A sealed hole has zero flow.
-                orv += r * motion * (1.0 - open) * (1.0 - open);
-
-                // Open branch Y_o = open (r + s mr) / (mi mr s^2 + ((mi + mr) r + orv mr) s + orv r), covered part s C.
-                // p / sum = G Do / D, open-branch flow / sum = G open (r + s mr) / D, with Do the open branch's
-                // denominator above and D = (G + s C) Do + open (r + s mr).
-                const double d0 = orv * r, d1 = (mi + mr) * r + orv * mr, d2 = mi * mr;
-                bilinear (gjNow * d0, gjNow * d1, gjNow * d2, 0.0, filter.num);
-                bilinear (gjNow * open * r, gjNow * open * mr, 0.0, 0.0, filter.flowNum);
-                bilinear (gjNow * d0 + open * r, gjNow * d1 + compliance * d0 + open * mr, gjNow * d2 + compliance * d1, compliance * d2, filter.den);
-                filter.open = open;
-                filter.gapDamping = gapDamping;
-                filter.gj = gjNow;
+                const double gap = cfg.holeGapHeight[idx] * open / (1.0 - open);
+                const double area = rho * c / r;
+                const double slot = 2.0 * kPi * std::sqrt (area / kPi) * gap;
+                excess = std::max (0.0, 1.0 / slot - 1.0 / area);
+                viscous = std::min (1.0e15, gapDamping * open * cfg.holeGapViscous[idx] / (gap * gap * gap));
             }
-            const double gj = filter.gj;
-            const double* num = filter.num;
-            const double* flowNum = filter.flowNum;
-            const double* den = filter.den;
 
-            auto& st = holeState[(size_t) jn];  // sum x1 x2 x3, p y1 y2 y3, flow f1 f2 f3
-            // A finger landing pushes air in: a flow into the junction, which the hole's own admittance lets
-            // escape while it is still open and which goes into the bore once it is shut.
-            const double x0 = sum + fingerTap.load (std::memory_order_relaxed) * tapPeakFlow[(size_t) hole] * tapShape ((size_t) hole) / gj;
-            const double pNew = (num[0] * x0 + num[1] * st[0] + num[2] * st[1] + num[3] * st[2]
-                                 - den[1] * st[3] - den[2] * st[4] - den[3] * st[5]) / den[0];
-            const double flow = (flowNum[0] * x0 + flowNum[1] * st[0] + flowNum[2] * st[1] + flowNum[3] * st[2]
-                                 - den[1] * st[6] - den[2] * st[7] - den[3] * st[8]) / den[0];
-            st = { x0, st[0], st[1], pNew, st[3], st[4], flow, st[6], st[7] };
+            // Optional original slider for comparison. At zero, no speed-dependent loss.
+            const double change = st.open < 0.0 ? 0.0 : std::abs (open - st.open);
+            const double speedFraction = std::min (1.0, change * rate * 0.015);
+            st.motion += (motionLoss * speedFraction - st.motion) * (1000.0 / rate);
+            if (st.motion < 1.0e-5 && speedFraction == 0.0)
+                st.motion = 0.0;
+            st.open = open;
+            const double resistance = viscous + r * st.motion * (1.0 - open) * (1.0 - open);
+
+            // Trapezoidal companion circuits for the compliance and the two air
+            // masses. Scale conjugate pressure and flow by sqrt(area fraction)
+            // so changing aperture preserves the energy in the stored states.
+            const double tap = fingerTap.load (std::memory_order_relaxed) * tapPeakFlow[idx] * tapShape (idx);
+            const double vent = std::sqrt (open), lid = std::sqrt (covered);
+            const double admittance = gj + cap * covered;
+            const double unloaded = (gj * (sum + tap / gj) - lid * st.chimney) / admittance;
+            const double share = r / (r + rr);
+            const double drive = vent * unloaded - st.inner - share * st.outer;
+            const double z = ri + share * rr + resistance + open / admittance;
+            // Solve z u + k |u| u = drive implicitly. Physical flow is vent * u.
+            const double kLoss = 0.5 * rho * open * vent * excess * excess;
+            const double u = 2.0 * drive / (z + std::sqrt (z * z + 4.0 * kLoss * std::abs (drive)));
+            const double flow = vent * u;
+            const double pNew = unloaded - flow / admittance;
+            const double radiationPressure = share * (st.outer + rr * u);
+            st.chimney = -2.0 * cap * lid * pNew - st.chimney;
+            st.inner = -2.0 * ri * u - st.inner;
+            st.outer = -2.0 * rr * (u - radiationPressure / r) - st.outer;
+            if (open == 0.0)  // Dissipate residual vent energy when the seal closes.
+                st.inner = st.outer = 0.0;
             p = (float) pNew;
 
             radiate (jn, testBodyRadiation * (float) flow);
@@ -1144,14 +1124,11 @@ void WhistleModel::render (float* windowOut, float* bodyOut, int numSamples)
             const bool sameShape = pending.numSegments == config.numSegments;
             config = pending;
             hasPending = false;
-            for (auto& filter : holeFilters)
-                filter.open = -1.0;  // Made for the old geometry
+            holeState = {};  // The stored energies depend on the old geometry.
             if (! sameShape)  // Different sections: start the bore from rest.
             {
                 for (auto& d : right) d = {};
                 for (auto& d : left) d = {};
-                for (auto& st : holeState)
-                    st.fill (0.0f);
             }
         }
     }
