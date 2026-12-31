@@ -252,6 +252,11 @@ static void jetVoicingArgs (int argc, char* argv[], int from, Voicing& v)
         if (arg.startsWith ("flattop=")) v.jetFlatTop = value;
         if (arg.startsWith ("flatbelow=")) v.jetFlatBelow = value;  // Voicing::jetFlatBelow
         if (arg.startsWith ("rollup=")) v.jetRollUp = value;  // Voicing::jetRollUp
+        if (arg.startsWith ("stretch=")) v.windowStretch = value;  // Voicing::windowStretch
+        if (arg.startsWith ("turbnoise=")) v.turbulentNoise = value;  // Voicing::turbulentNoise
+        if (arg.startsWith ("eddypush=")) v.eddyPush = value;  // Voicing::eddyPush
+        if (arg.startsWith ("eddynoise=")) v.eddyNoise = value;  // Voicing::eddyNoise
+        if (arg.startsWith ("eddystart=")) v.eddyStart = value;  // Voicing::eddyStart
         if (arg.startsWith ("gainx=")) v.jetGain *= value;  // The instrument's own jet gain, times this
         if (arg.startsWith ("bend=")) v.jetBend = value;
         if (arg.startsWith ("tap=")) v.fingerTap = value;

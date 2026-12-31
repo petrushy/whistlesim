@@ -18,6 +18,10 @@ constexpr double kMaxHeadSectionLength = 0.008;  // Finer sections where a head 
 constexpr double kListenerDistance = 0.5;  // m in front of the window, for the radiation delays and level.
 constexpr float kEdgeNoise = 0.15f;       // Edge pressure fluctuation at 20 m/s, as a fraction of rho U^2 (Breath noise 1)
 constexpr float kDirectNoise = 1.0f;      // Share of the edge noise radiated straight from the window (at 1)
+constexpr float kEddySwirl = 0.2f;        // A turbulent jet's velocity fluctuations, as a share of its speed (plane jets: 0.2-0.25)
+constexpr float kEddyReynolds = 2000.0f;  // U h / nu where the eddies have half that strength (plane jets turn turbulent at 1000-3000)
+constexpr float kEddiesDrawn = 2.0f;      // Eddies followed, against the number of the largest size
+constexpr float kEddySpacing = 4.0f;      // Mean distance between eddies on one side of the jet, in their radii
 constexpr float kMaxSlowdown = 3.0f;  // The slow jet's growth stops rising below a third of the reference speed
 constexpr float kKinematicViscosity = (float) (kAirViscosity / kAirDensity);  // m^2/s
 
@@ -165,6 +169,9 @@ void WhistleModel::resetState()
         st.fill (0.0f);
     jetLine.fill (0.0f);
     noiseLow0 = noiseLow = noiseHigh = 0.0f;
+    eddyCount = 0;
+    nextEddy = 1.0f;
+    jetFromEdge = 0.0f;
     noiseFilterCountdown = 0;
     for (auto& st : jetState)
         st.fill (0.0f);
@@ -215,6 +222,11 @@ void WhistleModel::setVoicing (const Voicing& v)
     jetFlatAbove = v.jetFlatAbove;
     jetFlatBelow = v.jetFlatBelow;
     jetRollUp = v.jetRollUp;
+    windowStretch = v.windowStretch;
+    turbulentNoise = v.turbulentNoise;
+    eddyPush = v.eddyPush;
+    eddyNoise = v.eddyNoise;
+    eddyStart = v.eddyStart;
     jetFlatTop = v.jetFlatTop;
     jetCutoff = v.jetCutoff;
     if (newTaps)
@@ -252,6 +264,11 @@ Voicing WhistleModel::getVoicing() const
     v.jetFlatAbove = jetFlatAbove.load();
     v.jetFlatBelow = jetFlatBelow.load();
     v.jetRollUp = jetRollUp.load();
+    v.windowStretch = windowStretch.load();
+    v.turbulentNoise = turbulentNoise.load();
+    v.eddyPush = eddyPush.load();
+    v.eddyNoise = eddyNoise.load();
+    v.eddyStart = eddyStart.load();
     v.jetFlatTop = jetFlatTop.load();
     v.jetCutoff = jetCutoff.load();
     v.fingerTap = fingerTap.load();
@@ -487,6 +504,64 @@ void WhistleModel::setControls (const Controls& controls, double rampSeconds)
     rampRemaining = rampSamples;
 }
 
+// Moves the jet's eddies on by one sample, lets new ones form, and sums what those at the edge do: `shove` (m) moves the
+// jet aside there, `press` (Pa) is the pressure they add in the window.
+void WhistleModel::followEddies (const Config& cfg, float speed, float turbulence, float halfWidth, float path, float& shove, float& press)
+{
+    const float meanSize = 0.4f * cfg.windwayHeight + 0.1f * cfg.windowLength;  // The turbulent jet's half-width at the edge
+    const float share = jetConvection.load (std::memory_order_relaxed);  // They travel as the jet's waves do
+    const float step = share * speed / (float) rate;                    // m per sample
+    // An eddy is about as wide as it is long, so several sit side by side across the window and partly cancel.
+    const float abreast = std::max (1.0f, cfg.windowWidth / (2.0f * meanSize));
+
+    // Each size fills the jet, so there are ever more of the smaller ones ((L / s)^2 as many, L / s as many abreast).
+    // Following them all would be slow: sizes are drawn evenly on a log scale and weighted to carry the same power.
+    // None smaller than can be followed at this sample rate (above ~13 kHz).
+    const float largest = 1.5f * meanSize, smallest = std::min (meanSize, std::max (meanSize / 6.0f, 1.2f * step));
+    const float octaves = std::log (largest / smallest);
+    const float weight = std::sqrt (octaves / kEddiesDrawn) / abreast;
+    nextEddy -= kEddiesDrawn * step * 2.0f * abreast / (kEddySpacing * meanSize);
+    while (nextEddy <= 0.0f)
+    {
+        std::uniform_real_distribution<float> uniform (0.0f, 1.0f);
+        nextEddy -= std::log (std::max (1.0e-6f, uniform (rng)));
+        if (eddyCount >= (int) eddies.size())
+            continue;
+        auto& eddy = eddies[(size_t) eddyCount++];
+        eddy.position = step * uniform (rng);
+        eddy.size = smallest * std::exp (octaves * uniform (rng));
+        eddy.side = uniform (rng) < 0.5f ? -1.0f : 1.0f;  // The jet's two shear layers turn opposite ways
+        eddy.swirl = weight * kEddySwirl * turbulence * std::min (1.0f, std::cbrt (eddy.size / meanSize)) * gauss (rng);
+    }
+
+    constexpr float kReach = 4.0f;  // Radii from the edge within which an eddy is felt there
+    for (int i = 0; i < eddyCount;)
+    {
+        auto& eddy = eddies[(size_t) i];
+        eddy.position += step;
+        const float past = (eddy.position - path) / eddy.size;
+        if (past > kReach)
+        {
+            eddy = eddies[(size_t) --eddyCount];
+            continue;
+        }
+        if (past > -kReach)
+        {
+            // A vortex core going by: the velocity across the jet is first one way, then the other; the displacement
+            // it leaves is the sum of that, one way only.
+            const float bell = eddy.swirl * std::exp (-0.5f * past * past);
+            const float miss = (jetFromEdge + eddy.side * halfWidth) / eddy.size;
+            shove += eddy.size * bell;
+            // The edge feels a large eddy over a stretch of its size; a small one mostly right at its tip, where the lift
+            // falls only with the square root of the size (Sears, Amiet: noise of a leading edge in turbulence).
+            press += past * bell * std::sqrt (eddy.size * meanSize) / path / (1.0f + miss * miss);
+        }
+        ++i;
+    }
+    shove /= share;  // Swirl x the time it takes to go by
+    press *= rho * share * speed * speed;
+}
+
 void WhistleModel::tick (float& windowOut, float& bodyOut)
 {
     if (rampRemaining > 0)
@@ -567,10 +642,18 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
     }
     const float windowVelocity = flowIntoBore / cfg.windowArea;  // Into the pipe
 
+    // Voicing::windowStretch (a test): the jet's way to the edge, longer or shorter with breath. The pressure goes with
+    // the speed squared; at most half or twice the cut length.
+    const float stretch = windowStretch.load (std::memory_order_relaxed);
+    float stretched = 1.0f;
+    if (stretch != 0.0f)
+        stretched = limit (0.5f, 2.0f, std::pow (speed / cfg.referenceJetSpeed, 2.0f * std::log2 (std::max (0.5f, 1.0f + stretch))));
+    const float jetPath = cfg.windowLength * stretched;
+
     jetLine[(size_t) jetWrite] = windowVelocity;
     jetWrite = (jetWrite + 1) & (kJetLineSize - 1);
     const float convection = jetConvection.load (std::memory_order_relaxed);
-    const float travel = limit (2.0f, (float) kJetLineSize - 4.0f, cfg.windowLength / (convection * speed) * (float) rate);
+    const float travel = limit (2.0f, (float) kJetLineSize - 4.0f, jetPath / (convection * speed) * (float) rate);
     const int whole = (int) travel;
     const float frac = travel - (float) whole;
     const float delayed = (1.0f - frac) * jetLine[(size_t) ((jetWrite - whole) & (kJetLineSize - 1))]
@@ -615,7 +698,8 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
     // first; recorded Golden and Lof whistles have the same noise floor in both octaves (-66 and -69 dB between the
     // harmonics at 2.5-6 kHz).
     constexpr float kEdgeNoiseAt400Pa = 1.14f;  // sqrt(25.8 / 20)
-    const float steadyEdgeNoise = testEdgeNoise * chiff * amount * kEdgeNoise * rho * jetSpeed * jetSpeed * kEdgeNoiseAt400Pa * band;  // Pa
+    const float louder = 1.0f + turbulentNoise.load (std::memory_order_relaxed) * turbulent;  // Voicing::turbulentNoise
+    const float steadyEdgeNoise = testEdgeNoise * louder * chiff * amount * kEdgeNoise * rho * jetSpeed * jetSpeed * kEdgeNoiseAt400Pa * band;  // Pa
     const float turbulence = testJetWobble * chiff * amount * 0.15f * band;  // In jet half-widths: a slight unsteadiness, not roughness
 
     // A jet amplifies disturbances most around one frequency, set by its speed and thickness (Strouhal number
@@ -642,12 +726,13 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
         // Growth exponent alpha_i W at this speed: a slower jet fits more wavelengths of the disturbance into the
         // window and amplifies it more (limited to 3x slower than the reference, below which the note hardly sounds).
         const float slow = slowJetGrowth.load (std::memory_order_relaxed);
-        const float exponent = slow > 0.0f ? cfg.jetGrowthExponent * std::pow (std::min (kMaxSlowdown, cfg.referenceJetSpeed / speed), slow)
-                                           : cfg.jetGrowthExponent;
+        const float growth = cfg.jetGrowthExponent * stretched;  // In proportion to the jet's way across the window
+        const float exponent = slow > 0.0f ? growth * std::pow (std::min (kMaxSlowdown, cfg.referenceJetSpeed / speed), slow)
+                                           : growth;
         // A fast jet grows less at every frequency; a slow one more, but only for long waves (high resonances
         // lie above its band, where it doesn't amplify: boosting them too makes soft breath squeak).
-        jetAmplification = jetGain.load (std::memory_order_relaxed) * std::exp (std::min (exponent, cfg.jetGrowthExponent));
-        jetSlowBoost = std::exp (std::max (0.0f, exponent - cfg.jetGrowthExponent)) - 1.0f;
+        jetAmplification = jetGain.load (std::memory_order_relaxed) * std::exp (std::min (exponent, growth));
+        jetSlowBoost = std::exp (std::max (0.0f, exponent - growth)) - 1.0f;
         const float lowReynolds = jetLowReynolds.load (std::memory_order_relaxed);
         const float reynoldsRatio = lowReynolds * kKinematicViscosity / (speed * h);  // Re_low / Re
         jetReynoldsShare = lowReynolds > 0.0f ? 1.0f / (1.0f + reynoldsRatio * reynoldsRatio * reynoldsRatio * reynoldsRatio) : 1.0f;
@@ -657,7 +742,7 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
     // The jet's half-width where it meets the edge: 0.4 h leaving the flue, widening across the window as it becomes
     // turbulent (plane turbulent jet: ~0.1 per unit distance).
     const float spreading = std::max (0.0f, jetSpreading.load (std::memory_order_relaxed) + current.spreadingShift);
-    const float jetHalfWidth = 0.4f * h + spreading * turbulent * 0.1f * cfg.windowLength;
+    const float jetHalfWidth = 0.4f * h + spreading * turbulent * 0.1f * jetPath;
 
     // Voicing::jetRollUp: the wave grows in steps across the window and stops growing at the roll-up size. Worked in
     // metres at the edge (the linear jet's deflection is h / U x its amplification x the filtered window flow), then
@@ -740,7 +825,15 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
         }
         grown = jetReynoldsShare * jetGain.load (std::memory_order_relaxed) * sum;
     }
-    const float deflection = h * grown / speed + turbulence * jetHalfWidth * std::min (1.0f, jetSpeed / 20.0f);
+    const float pushAmount = eddyPush.load (std::memory_order_relaxed), pressAmount = eddyNoise.load (std::memory_order_relaxed);
+    float shove = 0.0f, press = 0.0f;  // m, Pa
+    if (pushAmount > 0.0f || pressAmount > 0.0f)
+    {
+        const float developed = reynolds * reynolds / (reynolds * reynolds + kEddyReynolds * kEddyReynolds);
+        const float front = eddyStart.load (std::memory_order_relaxed) * starting * (1.0f - jetLock);
+        followEddies (cfg, speed, (chiff * developed + front) * std::max (0.0f, current.noiseGain), jetHalfWidth, jetPath, shove, press);
+    }
+    const float deflection = h * grown / speed + turbulence * jetHalfWidth * std::min (1.0f, jetSpeed / 20.0f) + pushAmount * shove;
     // A steady pressure difference across the jet bends it on its way: by dp W^2 / (2 rho h U^2) at the edge (a jet
     // of thickness h accelerated sideways by dp / (rho h) for W / U), so a slow jet meets the edge further off its
     // centre line than a fast one. Below the speed the lowest note is played at, the bend stays what it is there, and
@@ -751,7 +844,7 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
     if (bendPressure != 0.0f)
     {
         const float bendSpeed = std::max (speed, cfg.referenceJetSpeed);
-        const float freeBend = bendPressure * cfg.windowLength * cfg.windowLength / (2.0f * rho * h * bendSpeed * bendSpeed);
+        const float freeBend = bendPressure * jetPath * jetPath / (2.0f * rho * h * bendSpeed * bendSpeed);
         bend = jetHalfWidth * std::tanh (freeBend / jetHalfWidth);
     }
     const float edge = cfg.edgeOffset + current.edgeShift + bend;  // Where the jet's centre line meets the edge
@@ -763,12 +856,13 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
     const float acrossEdge = 1.0f / std::cosh ((deflection - edge) / jetHalfWidth);
     jetLock += lockCoeff * (std::min (1.0f, std::abs (deflection - edge) / jetHalfWidth) - jetLock);
     const float pulsing = noisePulsing.load (std::memory_order_relaxed);
-    const float edgeNoise = steadyEdgeNoise * (1.0f - pulsing + pulsing * acrossEdge * acrossEdge);
+    const float edgeNoise = steadyEdgeNoise * (1.0f - pulsing + pulsing * acrossEdge * acrossEdge) + pressAmount * press;
+    jetFromEdge = deflection - edge;
     const float jetFlowRate = (jetFlow - lastJetFlow) * (float) rate;
     lastJetFlow = jetFlow;
 
     // Pressure the jet produces across the window (jet drive), minus losses from vortices shed at the edge.
-    const float jetDrive = rho * cfg.dipoleLength / cfg.windowArea * jetFlowRate;
+    const float jetDrive = rho * cfg.dipoleLength * std::sqrt (stretched) / cfg.windowArea * jetFlowRate;
     const float vortexDrop = -vortexLoss.load (std::memory_order_relaxed) * 0.5f * rho * (windowVelocity / 0.6f) * std::abs (windowVelocity / 0.6f);
     const float source = jetDrive + vortexDrop + edgeNoise + testSource;
     if (jetLog != nullptr)
