@@ -59,6 +59,7 @@
   <ul>
     <li><strong>A Mac that is also paired with WARBL over Bluetooth gets only about 10 frames/s over USB</strong> with firmware 4.8 and WhistleSim 0.4.0, because 0.4.0 sends the stream commands over both connections and WARBL then streams over Bluetooth. Fixed in WhistleSim 0.5.0, which sends them only over USB when WARBL is on a cable. Firmware 4.8.2 fixes it too (<a href="https://github.com/amowry/WARBL2/pull/46">amowry/WARBL2#46</a>). With WhistleSim 0.4.0 and a 4.8 beta build, disconnect WARBL's Bluetooth on the Mac while playing over USB.</li>
     <li><strong>Streaming over USB pauses WARBL's Bluetooth</strong> (firmware 4.8.2): WARBL drops any Bluetooth connection and stops advertising while the stream runs, so its loop stays at 2 ms. Bluetooth comes back when WhistleSim stops the stream or quits. Streaming over Bluetooth runs the loop at 3 ms, with about 1 ms more delay.</li>
+    <li><strong>High F♯ on "D whistle, Golden (eddies)"</strong> (new in WhistleSim 0.7.0) can stay in the low octave when it is started softly from silence. Blow a little harder.</li>
   </ul>
 </main>
 
