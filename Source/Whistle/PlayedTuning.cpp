@@ -91,10 +91,16 @@ PlayedNote measureOne (const Geometry& g, const Voicing& v, double lowestHz, siz
     double cents = 0.0;
     if (! centsAt (note.pressure, cents))
     {
-        // A gap inside the range (hysteresis near a register change): measure at the nearest end instead.
-        note.pressure = note.highPa;
+        // A gap inside the range (hysteresis near a register change): measure at the nearest end instead. Near the
+        // soft end the jet's noise decides whether the note starts, and the loud end can be 40 cents sharp of it.
+        const bool lowIsNearer = note.pressure * note.pressure < note.lowPa * note.highPa;
+        note.pressure = lowIsNearer ? note.lowPa : note.highPa;
         if (! centsAt (note.pressure, cents))
-            return note;
+        {
+            note.pressure = lowIsNearer ? note.highPa : note.lowPa;
+            if (! centsAt (note.pressure, cents))
+                return note;
+        }
     }
     note.sounds = true;
     note.cents = cents;
