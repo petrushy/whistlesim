@@ -87,6 +87,8 @@ public:
 
     Stats getStats() const;
     void resetStats();
+    // All frames taken since the start (never reset), to see whether they keep coming (StreamWatchdog).
+    uint64_t getFramesReceived() const { return framesReceived.load (std::memory_order_relaxed); }
 
     // How the frames come, in a line for the Sensors page: over Bluetooth WARBL's time between batches and the
     // samples in each, over USB the frame rate. Empty when no frames are arriving.
@@ -126,4 +128,5 @@ private:
     mutable whistle::SpinLock statsLock;
     Stats stats;
     std::atomic<bool> resetRequested { false };
+    std::atomic<uint64_t> framesReceived { 0 };
 };

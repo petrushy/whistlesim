@@ -99,6 +99,18 @@ add_executable(PlayerTest Tests/PlayerTest.cpp)
 target_link_libraries(PlayerTest PRIVATE WhistlePlayer juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
 add_test(NAME PlayerTest COMMAND PlayerTest)
 
+# The MIDI side of the stream, on a pretend CoreMIDI: recovering when the ports die under it. No device needed.
+if (APPLE AND NOT IOS)
+    juce_add_console_app(StreamRecoveryTest)
+    target_sources(StreamRecoveryTest PRIVATE Tests/StreamRecoveryTest.cpp Source/StreamReceiver.cpp)
+    target_include_directories(StreamRecoveryTest PRIVATE Source)
+    target_compile_definitions(StreamRecoveryTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+    target_link_libraries(StreamRecoveryTest
+        PRIVATE WhistlePlayer juce::juce_audio_devices juce::juce_events
+        PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+    add_test(NAME StreamRecoveryTest COMMAND StreamRecoveryTest)
+endif()
+
 # Virtual WARBL for trying the app or a synth without the instrument.
 juce_add_console_app(WarblSimulator PRODUCT_NAME "WARBL Simulator")
 target_sources(WarblSimulator PRIVATE tools/WarblSimulator.cpp)

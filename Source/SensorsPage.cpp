@@ -80,7 +80,7 @@ void CurveView::paint (juce::Graphics& g)
 }
 
 //==============================================================================
-SensorsPage::SensorsPage (AudioEngine& a) : audio (a)
+SensorsPage::SensorsPage (AudioEngine& a, const StreamReceiver& r) : audio (a), receiver (r)
 {
     for (auto* l : { &breathTitle, &holeTitle, &tiltTitle, &thumbTitle })
     {
@@ -272,8 +272,9 @@ void SensorsPage::timerCallback()
     breathCurve.setRanges (std::max (b.inputMax * 1.2f, 500.0f), std::max (b.outputMax * 1.1f, 500.0f));
 
     const float measured = audio.measuredPressure.load();
+    const bool stopped = receiver.hasStreamStopped (juce::Time::getMillisecondCounterHiRes());  // The reading is old
     breathInfo.setText ("Sensitivity " + juce::String (b.outputMax / std::max (1.0f, b.inputMax - b.inputMin), 2) + "x\n"
-                            + "Now: measured " + juce::String (juce::roundToInt (measured)) + " Pa -> "
+                            + (stopped ? "Sensors stopped, last: measured " : "Now: measured ") + juce::String (juce::roundToInt (measured)) + " Pa -> "
                             + juce::String (juce::roundToInt (b.map (measured))) + " Pa"
                             + (std::abs (audio.whistleModel.breathScale.load() - 1.0f) > 0.005f || std::abs (audio.whistleModel.breathCurve.load() - 1.0f) > 0.005f
                                    ? " -> " + juce::String (juce::roundToInt (response::instrumentBreath (b.map (measured), b.outputMax, audio.whistleModel.breathScale.load(),

@@ -153,6 +153,7 @@ void StreamCore::acceptFrame (const warbl::SensorFrame& frame, double nowMs, boo
 
     audioQueue.push (received);
     uiQueue.push (received);
+    framesReceived.fetch_add (1, std::memory_order_relaxed);
 
     // Timing. The device and computer clocks have an unknown offset, so measure each frame's delay relative
     // to the fastest frame of the last 1-2 s. That leaves only the variable part (jitter), and slow clock drift

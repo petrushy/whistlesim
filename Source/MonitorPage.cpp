@@ -331,7 +331,7 @@ void MonitorPage::connected()
 }
 
 // Where playing stands: WARBL not found, found but no sensor frames, playing (or simulated); and the audio if stopped.
-juce::String MonitorPage::connectionStatus (bool framesArriving) const
+juce::String MonitorPage::connectionStatus (double nowMs) const
 {
     juce::String status;
     const auto streamingPort = receiver.getStreamingPortName();
@@ -339,10 +339,12 @@ juce::String MonitorPage::connectionStatus (bool framesArriving) const
         status = "Simulated WARBL";
     else if (! receiver.isConnected())
         status = "WARBL not found (connect it with a USB cable, or use Simulate WARBL)";
-    else if (framesArriving && streamingPort.isNotEmpty())
+    else if (receiver.isArriving (nowMs) && streamingPort.isNotEmpty())
         status = "Playing from: " + streamingPort;
     else if (! streamButton.getToggleState())
         status = "WARBL found (" + receiver.getPortNames() + "): Stream is off";
+    else if (receiver.hasStreamStopped (nowMs))
+        status = "WARBL's sensors stopped (" + receiver.getPortNames() + "): reconnecting. The readings below are old";
     else
         status = "WARBL found (" + receiver.getPortNames() + "), waiting for its sensors: if nothing comes, check that it has firmware 4.8 or later";
     auto* device = audio.deviceManager.getCurrentAudioDevice();
@@ -422,6 +424,12 @@ void MonitorPage::timerCallback()
     if (isShowing() && ! hasKeyboardFocus (true))
         grabKeyboardFocus();  // So the space bar works without clicking the window first.
 
+    // The ports can die while WARBL is still listed (see StreamReceiver::needsReopening()): open them again, which also
+    // asks for WARBL's info and sends the stream's settings again.
+    const double nowMs = juce::Time::getMillisecondCounterHiRes();
+    if (receiver.needsReopening (nowMs))
+        tryConnect();
+
     // The MIDI device list callback can come before the device is ready, so also retry here.
     static int retry = 0;
     if (! receiver.isConnected() && ++retry % 30 == 0)
@@ -443,23 +451,23 @@ void MonitorPage::timerCallback()
     }
 
     const auto stats = receiver.getStats();
-    const double nowMs = juce::Time::getMillisecondCounterHiRes();
-    if (stats.frames != framesSeen)
-    {
-        framesSeen = stats.frames;
-        lastFrameMs = nowMs;
-    }
-    const bool arriving = nowMs - lastFrameMs < 500.0;
+    const bool arriving = receiver.isArriving (nowMs);
+    for (auto* view : std::initializer_list<juce::Component*> { &holeView, &pressureScope, &accelScope, &orientationScope })
+        view->setAlpha (arriving || history.empty() ? 1.0f : 0.35f);  // Old readings are dimmed
+    const bool stopped = receiver.isConnected() && receiver.hasStreamStopped (nowMs);
+    statusLabel.setColour (juce::Label::textColourId, stopped ? coveredColour : text);
     if (audio.recorder.isRecording())
-        statusLabel.setText ("Recording " + juce::String (audio.recorder.getSeconds(), 0) + " s", juce::dontSendNotification);
+        statusLabel.setText ("Recording " + juce::String (audio.recorder.getSeconds(), 0) + " s"
+                                 + (stopped ? "   |   WARBL's sensors stopped: reconnecting" : ""), juce::dontSendNotification);
     else if (nowMs < recordingMessageUntilMs)
         statusLabel.setText (recordingMessage, juce::dontSendNotification);
     else
-        statusLabel.setText (connectionStatus (arriving), juce::dontSendNotification);
+        statusLabel.setText (connectionStatus (nowMs), juce::dontSendNotification);
 
     timingView.update (stats);
-    statsLabel.setText (juce::String (arriving ? stats.framesPerSecond : 0.0, 0) + " frames/s   loop " + juce::String (stats.loopMs, 2) + " ms (max "
-                            + juce::String (stats.loopMaxMs, 1) + ")   lost " + juce::String (stats.lostFrames)
+    statsLabel.setText (juce::String (arriving ? stats.framesPerSecond : 0.0, 0) + " frames/s   loop "
+                            + (arriving ? juce::String (stats.loopMs, 2) + " ms (max " + juce::String (stats.loopMaxMs, 1) + ")" : juce::String ("-"))
+                            + "   lost " + juce::String (stats.lostFrames)
                             + "   new hole readings in " + juce::String (juce::roundToInt (stats.freshHoles * 100.0)) + " % of frames"
                             + "   hole jumps held back " + juce::String ((juce::int64) audio.heldHoleJumps.load())
                             + (stats.bluetooth ? "   Bluetooth: " + juce::String (stats.framesPerBatch, 1) + " frames per batch every "

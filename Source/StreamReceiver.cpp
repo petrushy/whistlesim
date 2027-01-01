@@ -5,6 +5,7 @@
 #endif
 
 #include <algorithm>
+#include <utility>
 
 namespace
 {
@@ -90,10 +91,30 @@ bool StreamReceiver::connect()
         return false;
     }
 
-    resetStats();
-    for (auto& in : inputs)
-        in->start();
+    startInputs();
     return true;
+}
+
+void StreamReceiver::startInputs()
+{
+    resetStats();
+    portRemoved = false;
+    watchdog.portsOpened();
+    for (auto& in : inputs)
+    {
+        in->addDisconnectionListener (*this);
+        in->start();
+    }
+}
+
+bool StreamReceiver::needsReopening (double nowMs)
+{
+    using Stream = StreamWatchdog::Stream;
+    const auto stream = isSimulating() ? Stream::off
+                      : ! isConnected() ? Stream::notConnected
+                      : streamOn ? Stream::expected : Stream::off;
+    const bool silent = watchdog.update (nowMs, stream, getFramesReceived());
+    return isConnected() && (std::exchange (portRemoved, false) || silent);
 }
 
 void StreamReceiver::disconnect()
@@ -105,6 +126,7 @@ void StreamReceiver::disconnect()
     usbInputs.clear();
     outputs.clear();
     outputIsUsb.clear();
+    portRemoved = false;
     forgetStreamingSource();
     streamOn = false;
 }
@@ -199,9 +221,7 @@ void StreamReceiver::probeNextOutput()
         outputs.push_back (std::move (probeOutput));
         lastProbeEndMs = juce::Time::getMillisecondCounterHiRes();
 
-        resetStats();
-        for (auto& in : inputs)
-            in->start();
+        startInputs();
         if (onConnected)
             onConnected();
     });

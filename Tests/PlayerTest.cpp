@@ -5,6 +5,7 @@
 #include "Player/Player.h"
 #include "Player/Recorder.h"
 #include "Player/SensorSettings.h"
+#include "Player/StreamWatchdog.h"
 #include "Whistle/PlayedTuning.h"
 #include "Whistle/PitchDetect.h"
 
@@ -275,6 +276,46 @@ int main()
         const double p50 = stats.jitterPercentileMs (0.5), p999 = stats.jitterPercentileMs (0.999);
         check (p50 > 20.0 && p50 < 40.0, "half the frames within about half the 60 ms", p50);
         check (p999 > 50.0 && p999 < 75.0, "the slowest about 60 ms late", p999);
+    }
+
+    std::printf ("The stream's watchdog: when to open the MIDI ports again:\n");
+    {
+        using Stream = StreamWatchdog::Stream;
+        StreamWatchdog watchdog;
+        double now = 1.0e6;
+        uint64_t frames = 0;
+        int reopened = 0;
+        double lastReopenMs = 0.0;
+        auto run = [&] (double ms, Stream state, bool streaming)
+        {
+            reopened = 0;
+            for (const double end = now + ms; now < end;)
+            {
+                now += 33.0;
+                frames += streaming ? 16 : 0;
+                if (watchdog.update (now, state, frames))
+                {
+                    ++reopened;
+                    lastReopenMs = now;
+                }
+            }
+        };
+        run (60000.0, Stream::expected, true);
+        check (reopened == 0 && ! watchdog.hasStopped (now), "streaming: never", reopened);
+        run (1000.0, Stream::expected, false);
+        check (reopened == 0 && watchdog.hasStopped (now), "1 s of silence: shown, not yet reopened", reopened);
+        run (700.0, Stream::expected, false);
+        check (reopened == 1, "1.7 s: reopened", reopened);
+        run (600000.0, Stream::expected, false);
+        check (reopened >= 15 && reopened <= 25, "then ever more rarely: times in 10 minutes", reopened);
+        run (1000.0, Stream::expected, true);
+        const double stoppedMs = now;
+        run (2000.0, Stream::expected, false);
+        check (reopened == 1 && lastReopenMs - stoppedMs < 1600.0, "after frames came, quickly again (ms)", lastReopenMs - stoppedMs);
+        run (60000.0, Stream::notConnected, false);
+        check (reopened == 0, "no ports open: never", reopened);
+        run (60000.0, Stream::off, false);
+        check (reopened == 0 && ! watchdog.hasStopped (now), "turned off: never, and not shown as stopped", reopened);
     }
 
     std::printf (failures == 0 ? "All player tests passed\n" : "%d failures\n", failures);
