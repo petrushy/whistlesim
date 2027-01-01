@@ -6,11 +6,13 @@
 #include <juce_audio_devices/juce_audio_devices.h>
 
 #include "Player/StreamCore.h"
+#include "Player/StreamWatchdog.h"
 
 #include <atomic>
 #include <mutex>
 
-class StreamReceiver : public StreamCore, private juce::MidiInputCallback, private juce::HighResolutionTimer
+class StreamReceiver : public StreamCore, private juce::MidiInputCallback, private juce::HighResolutionTimer,
+                       private juce::ump::DisconnectionListener
 {
 public:
     StreamReceiver();
@@ -35,7 +37,16 @@ public:
     // user's own copy of the app. Set before the receiver is used.
     static inline std::atomic<bool> leaveDevicesAlone { false };
     void disconnect();
-    bool isConnected() const { return ! inputs.empty() && ! outputs.empty(); }
+    bool isConnected() const { return ! inputs.empty() && ! outputs.empty(); }  // Ports are open; they may be dead
+
+    // Call regularly on the message thread. True when the open ports no longer reach WARBL, so connect() should open
+    // them again and the stream's settings be sent again: the system removed a port, or a stream that should be
+    // running is silent (StreamWatchdog, which also spaces the attempts out). JUCE's device list callback isn't
+    // enough: a WARBL that drops off USB and is back before JUCE looks leaves the list as it was, so there is no
+    // callback, but the ports opened before are dead.
+    bool needsReopening (double nowMs);
+    bool isArriving (double nowMs) const { return watchdog.isArriving (nowMs); }        // As of the last needsReopening()
+    bool hasStreamStopped (double nowMs) const { return watchdog.hasStopped (nowMs); }  // It ran, and should still
     juce::String getPortNames() const;
     juce::String getStreamingPortName() const;  // Empty until frames arrive.
 
@@ -51,6 +62,8 @@ public:
 private:
     void handleIncomingMidiMessage (juce::MidiInput*, const juce::MidiMessage&) override;
     void hiResTimerCallback() override;
+    void disconnected() override { portRemoved = true; }  // An open input's port is gone (message thread)
+    void startInputs();
     void sendSysEx (const std::vector<uint8_t>&);
 
     std::vector<std::unique_ptr<juce::MidiInput>> inputs;
@@ -79,5 +92,7 @@ private:
     void requestInfoLater();                 // From the MIDI thread
     std::atomic<bool> infoWanted { false };  // Ask for info again when the next frame arrives
     bool streamOn = false;                   // Message thread
+    bool portRemoved = false;                // Message thread
+    StreamWatchdog watchdog;                 // Message thread
     std::shared_ptr<bool> alive = std::make_shared<bool> (true);  // Expires with the receiver, for async callbacks.
 };

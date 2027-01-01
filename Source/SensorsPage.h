@@ -35,7 +35,7 @@ private:
 class SensorsPage : public juce::Component, private juce::Timer
 {
 public:
-    explicit SensorsPage (AudioEngine&);
+    SensorsPage (AudioEngine&, const StreamReceiver&);
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -54,6 +54,7 @@ private:
     void timerCallback() override;
 
     AudioEngine& audio;
+    const StreamReceiver& receiver;
 
     juce::Label breathTitle { {}, "Breath" }, holeTitle { {}, "Tone holes" }, breathInfo, holeInfo;
     CurveView breathCurve { "Measured pressure (Pa)", "Breath to the model (Pa)" };

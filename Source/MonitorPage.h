@@ -89,7 +89,7 @@ private:
     void tryConnect();
     void connected();
     void applyStreamSettings();
-    juce::String connectionStatus (bool framesArriving) const;
+    juce::String connectionStatus (double nowMs) const;
     void showAudioSettings();
     void showInfo (const warbl::DeviceInfo&);
 
@@ -112,8 +112,6 @@ private:
     void toggleRecording();
     juce::String recordingMessage;  // Shown instead of the streaming status for a few seconds after saving
     double recordingMessageUntilMs = 0.0;
-    uint64_t framesSeen = 0;      // The frame count last seen, and when it last moved: frames arriving or not
-    double lastFrameMs = -1.0e9;
     juce::TextButton loadIrButton { "Load IR file..." }, playButton { "Play scale" }, recordButton { "Record" };
     std::unique_ptr<juce::FileChooser> irChooser;
 
