@@ -295,11 +295,13 @@ private:
     {
         float position = 0.0f;  // m from the windway's exit
         float size = 0.0f;      // m, its core's radius
+        float frontShare = 0.0f;  // Fraction of the motion from the starting jet at birth
         float swirl = 0.0f;     // Its velocity across the jet as a share of the jet's speed, averaged over the window's
                                 // width; the sign says which way it turns
         float side = 1.0f;      // Which side of the jet it rides on: 1 or -1
     };
-    void followEddies (const Config&, float speed, float turbulence, float halfWidth, float path, float& shove, float& press);
+    void followEddies (const Config&, float speed, float turbulence, float frontShare, float halfWidth, float path,
+                       float& shove, float& press, float& seed);
     std::array<Eddy, 128> eddies {};
     int eddyCount = 0;
     float nextEddy = 1.0f;  // Until the next one forms, in mean intervals

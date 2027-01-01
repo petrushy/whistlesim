@@ -505,7 +505,8 @@ void WhistleModel::setControls (const Controls& controls, double rampSeconds)
 
 // Moves the jet's eddies on by one sample, lets new ones form, and sums what those at the edge do: `shove` (m) moves the
 // jet aside there, `press` (Pa) is the pressure they add in the window.
-void WhistleModel::followEddies (const Config& cfg, float speed, float turbulence, float halfWidth, float path, float& shove, float& press)
+void WhistleModel::followEddies (const Config& cfg, float speed, float turbulence, float frontShare, float halfWidth, float path,
+                       float& shove, float& press, float& seed)
 {
     const float meanSize = 0.4f * cfg.windwayHeight + 0.1f * cfg.windowLength;  // The turbulent jet's half-width at the edge
     const float share = jetConvection.load (std::memory_order_relaxed);  // They travel as the jet's waves do
@@ -530,6 +531,7 @@ void WhistleModel::followEddies (const Config& cfg, float speed, float turbulenc
         eddy.position = step * uniform (rng);
         eddy.size = smallest * std::exp (octaves * uniform (rng));
         eddy.side = uniform (rng) < 0.5f ? -1.0f : 1.0f;  // The jet's two shear layers turn opposite ways
+        eddy.frontShare = frontShare;
         eddy.swirl = weight * kEddySwirl * turbulence * std::min (1.0f, std::cbrt (eddy.size / meanSize)) * gauss (rng);
     }
 
@@ -550,13 +552,16 @@ void WhistleModel::followEddies (const Config& cfg, float speed, float turbulenc
             // it leaves is the sum of that, one way only.
             const float bell = eddy.swirl * std::exp (-0.5f * past * past);
             const float miss = (jetFromEdge + eddy.side * halfWidth) / eddy.size;
-            shove += eddy.size * bell;
+            const float displacement = eddy.size * bell;
+            seed += displacement * eddy.frontShare;
+            shove += displacement * (1.0f - eddy.frontShare);
             // The edge feels a large eddy over a stretch of its size; a small one mostly right at its tip, where the lift
             // falls only with the square root of the size (Sears, Amiet: noise of a leading edge in turbulence).
             press += past * bell * std::sqrt (eddy.size * meanSize) / path / (1.0f + miss * miss);
         }
         ++i;
     }
+    seed /= share;
     shove /= share;  // Swirl x the time it takes to go by
     press *= rho * share * speed * speed;
 }
@@ -743,22 +748,38 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
     const float spreading = std::max (0.0f, jetSpreading.load (std::memory_order_relaxed) + current.spreadingShift);
     const float jetHalfWidth = 0.4f * h + spreading * turbulent * 0.1f * jetPath;
 
+    const float pushAmount = eddyPush.load (std::memory_order_relaxed), pressAmount = eddyNoise.load (std::memory_order_relaxed);
+    float shove = 0.0f, press = 0.0f, seed = 0.0f;  // m, Pa, m
+    if (pushAmount > 0.0f || pressAmount > 0.0f)
+    {
+        const float developed = reynolds * reynolds / (reynolds * reynolds + kEddyReynolds * kEddyReynolds);
+        const float front = eddyStart.load (std::memory_order_relaxed) * starting * (1.0f - jetLock);
+        const float total = chiff * developed + front;
+        followEddies (cfg, speed, total * std::max (0.0f, current.noiseGain), total > 0.0f ? front / total : 0.0f,
+                      jetHalfWidth, jetPath, shove, press, seed);
+    }
+    // The starting jet can seed a growing wave. Its eddies have already travelled to the edge,
+    // so apply the wave response without a second transport delay. The remaining motion acts locally.
+    // Invert the h / U displacement scale. The coupling factor is experimental.
+    constexpr float frontCoupling = 2.0f;
+    const float incident = delayed + frontCoupling * pushAmount * seed * speed / h;
+
     // Voicing::jetRollUp: the wave grows in steps across the window and stops growing at the roll-up size. Worked in
     // metres at the edge (the linear jet's deflection is h / U x its amplification x the filtered window flow), then
     // turned back into window flow for the band-pass, so a small signal comes out exactly as without it. The window
     // flow's slow part (the jet's own steady flow into the bore, three octaves below the band) is left out: it is no
     // wave on the jet.
-    float jetInput = delayed;
+    float jetInput = incident;
     const float rollUp = jetRollUp.load (std::memory_order_relaxed);
     if (rollUp > 0.0f)
     {
-        jetRollUpDc += jetRollUpDcA * (delayed - jetRollUpDc);
+        jetRollUpDc += jetRollUpDcA * (incident - jetRollUpDc);
         const float toEdge = jetReynoldsShare * jetAmplification * h / speed;  // m per m/s of window flow
         if (toEdge > 1.0e-9f)
         {
             const float size = rollUp * jetHalfWidth;
             const float step = std::pow (jetReynoldsShare * jetAmplification, 1.0f / (float) kJetRollUpSteps);
-            float wave = (delayed - jetRollUpDc) * h / speed;
+            float wave = (incident - jetRollUpDc) * h / speed;
             for (int k = 0; k < kJetRollUpSteps; ++k)
                 wave = size * std::tanh (step * wave / size);
             jetInput = wave / toEdge + jetRollUpDc;
@@ -823,14 +844,6 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
                                               + tapFrac * jetLine[(size_t) ((jetWrite - tapWhole - 1) & (kJetLineSize - 1))]);
         }
         grown = jetReynoldsShare * jetGain.load (std::memory_order_relaxed) * sum;
-    }
-    const float pushAmount = eddyPush.load (std::memory_order_relaxed), pressAmount = eddyNoise.load (std::memory_order_relaxed);
-    float shove = 0.0f, press = 0.0f;  // m, Pa
-    if (pushAmount > 0.0f || pressAmount > 0.0f)
-    {
-        const float developed = reynolds * reynolds / (reynolds * reynolds + kEddyReynolds * kEddyReynolds);
-        const float front = eddyStart.load (std::memory_order_relaxed) * starting * (1.0f - jetLock);
-        followEddies (cfg, speed, (chiff * developed + front) * std::max (0.0f, current.noiseGain), jetHalfWidth, jetPath, shove, press);
     }
     const float deflection = h * grown / speed + turbulence * jetHalfWidth * std::min (1.0f, jetSpeed / 20.0f) + pushAmount * shove;
     // A steady pressure difference across the jet bends it on its way: by dp W^2 / (2 rho h U^2) at the edge (a jet
