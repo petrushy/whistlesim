@@ -81,7 +81,7 @@ public:
     std::atomic<float> vortexLoss { 1.0f };  // See Voicing
     std::atomic<float> attackChiff { 0.0f };  // See Voicing
     std::atomic<float> fingerGapDamping { 0.0f };  // See Voicing
-    std::atomic<float> fingerMotionDamping { 0.05f };  // See Voicing
+    std::atomic<float> fingerMotionDamping { 0.15f };  // See Voicing
     std::atomic<float> jetGain { 1.0f };  // See Voicing
     std::atomic<float> slowJetGrowth { 0.0f };  // See Voicing
     std::atomic<float> breathScale { 1.0f };  // See Voicing (applied by the caller to WARBL's breath)

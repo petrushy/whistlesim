@@ -345,8 +345,8 @@ struct Voicing
     float bodyKnock = 0.0f;
     float bodyPitch = 1000.0f;
     float bodyRing = 15.0f;
-    // Extra resistance during finger motion, from 0 (off) to 2 (double).
-    float fingerMotionDamping = 0.05f;
+    // Resistance excited by fast finger lifts, from 0 (off) to 2 (double).
+    float fingerMotionDamping = 0.15f;
 };
 
 // The built-in instruments: the .whistle files in Presets/ (JSON, the format Export writes), built into the program,

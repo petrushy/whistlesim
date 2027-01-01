@@ -945,24 +945,20 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
             const double cap = cfg.holeCompliance[idx] * bilinearK;
             const double covered = std::max (0.02, 1.0 - open);
 
-            // The ring under the fingertip has area 2 pi b d. Estimate the pressure
-            // lost to separation as rho/2 times the squared excess speed in that
-            // constriction. The equivalent height follows the same added mass as
-            // fingerOpenness. Curved sensor mappings only give an equivalent gap.
-            double viscous = 0.0, excess = 0.0;
-            if (open > 0.0 && open < 1.0)
+            // The independent viscous control still applies to a held gap.
+            double viscous = 0.0;
+            if (gapDamping > 0.0 && open > 0.0 && open < 1.0)
             {
                 const double gap = cfg.holeGapHeight[idx] * open / (1.0 - open);
-                const double area = rho * c / r;
-                const double slot = 2.0 * kPi * std::sqrt (area / kPi) * gap;
-                excess = std::max (0.0, 1.0 / slot - 1.0 / area);
                 viscous = std::min (1.0e15, gapDamping * open * cfg.holeGapViscous[idx] / (gap * gap * gap));
             }
 
-            // Optional original slider for comparison. At zero, no speed-dependent loss.
-            const double change = st.open < 0.0 ? 0.0 : std::abs (open - st.open);
+            // Experimental transient loss. A fast lift exposes a vent to the stored
+            // bore pressure. Use squared opening speed as a proxy for the loss so
+            // small vibrato excursions contribute little. Smooth only the resistance.
+            const double change = st.open < 0.0 ? 0.0 : std::max (0.0, open - st.open);
             const double speedFraction = std::min (1.0, change * rate * 0.015);
-            st.motion += (motionLoss * speedFraction - st.motion) * (1000.0 / rate);
+            st.motion += (motionLoss * (speedFraction * speedFraction) - st.motion) * (1000.0 / rate);
             if (st.motion < 1.0e-5 && speedFraction == 0.0)
                 st.motion = 0.0;
             st.open = open;
@@ -978,9 +974,7 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
             const double share = r / (r + rr);
             const double drive = vent * unloaded - st.inner - share * st.outer;
             const double z = ri + share * rr + resistance + open / admittance;
-            // Solve z u + k |u| u = drive implicitly. Physical flow is vent * u.
-            const double kLoss = 0.5 * rho * open * vent * excess * excess;
-            const double u = 2.0 * drive / (z + std::sqrt (z * z + 4.0 * kLoss * std::abs (drive)));
+            const double u = drive / z;
             const double flow = vent * u;
             const double pNew = unloaded - flow / admittance;
             const double radiationPressure = share * (st.outer + rr * u);

@@ -447,10 +447,10 @@ InstrumentPage::InstrumentPage (AudioEngine& a) : audio (a)
                      "through: 1 = that physical resistance (a just-lifted finger changes little at first), 0 = off (the hole "
                      "acts as soon as the finger lifts).");
 
-    addRow ("Extra motion damping", 0.0, 200.0, 1.0, "%", [&model] { return 100.0 * model.fingerMotionDamping.load(); },
+    addRow ("Fast lift damping", 0.0, 200.0, 1.0, "%", [&model] { return 100.0 * model.fingerMotionDamping.load(); },
             [&model] (double v) { model.fingerMotionDamping = (float) (v / 100.0); }, false)
-        .setTooltip ("The physical gap model is always active. "
-                     "Use 0% for the gap alone. The default adds 5% motion damping.");
+        .setTooltip ("Reduces chirps as a finger lifts quickly. Slow vibrato has much less effect. "
+                     "0% disables lift damping. The default is 15%.");
 
     addHeading ("Finger impact (works without breath)");
     addRow ("Finger tap (air)", 0.0, 2.0, 0.01, "", [&model] { return (double) model.fingerTap.load(); },
