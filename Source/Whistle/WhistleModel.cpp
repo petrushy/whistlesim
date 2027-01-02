@@ -762,7 +762,7 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
     // so apply the wave response without a second transport delay. The remaining motion acts locally.
     // Invert the h / U displacement scale. The coupling factor is experimental.
     constexpr float frontCoupling = 2.0f;
-    const float incident = delayed + frontCoupling * pushAmount * seed * speed / h;
+    const float incident = delayed + frontCoupling * pushAmount * seed * speed / h * flowShare;
 
     // Voicing::jetRollUp: the wave grows in steps across the window and stops growing at the roll-up size. Worked in
     // metres at the edge (the linear jet's deflection is h / U x its amplification x the filtered window flow), then
@@ -974,7 +974,13 @@ void WhistleModel::tick (float& windowOut, float& bodyOut)
             const double share = r / (r + rr);
             const double drive = vent * unloaded - st.inner - share * st.outer;
             const double z = ri + share * rr + resistance + open / admittance;
-            const double u = drive / z;
+            // Experimental separation loss at the tone-hole rim, including full lift.
+            // dp = rho/2 * v |v|, unit loss coefficient, v = vent*u/area.
+            // In the energy-scaled vent coordinates the drop gets another
+            // factor of vent. Solve z*u + k*u*abs(u) = drive implicitly.
+            const double area = rho * c / r;
+            const double k = 0.5 * rho * open * vent / (area * area);
+            const double u = 2.0 * drive / (z + std::sqrt (z * z + 4.0 * k * std::abs (drive)));
             const double flow = vent * u;
             const double pNew = unloaded - flow / admittance;
             const double radiationPressure = share * (st.outer + rr * u);
